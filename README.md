@@ -1,5 +1,18 @@
 # JARVIS · Sakha
 
+**[Download for Windows](https://github.com/Mahadev2004/Jarvis-Ai-Model/archive/refs/heads/main.zip)** · [Features](#features-and-voice-commands) · [Classic offline](#classic-offline) · [Android](#jarvis-link-for-android) · [Science Lab](#science-lab) · [Windows test runs](https://github.com/Mahadev2004/Jarvis-Ai-Model/actions/workflows/windows-install.yml)
+
+## Start on Windows
+
+1. Install [64-bit Python](https://www.python.org/downloads/windows/) 3.11, 3.12 or 3.13 with the Python launcher. I recommend 3.11. If you already have one of these versions, skip this step.
+2. Extract the entire ZIP to a short folder such as `C:\JARVIS`. Open the folder containing **Start-JARVIS.cmd** and double-click it. Keep the window open while it downloads and checks the Live runtime. You can use the same launcher every day.
+3. Select Gemini, paste your [AI Studio key](https://aistudio.google.com/apikey) from an unbilled project into the setup window, then select your microphone and speakers. Free access depends on model availability and quota.
+4. Say **“Jarvis, open Calculator.”** Check that Calculator opens. Try **“Sakha, wave mode”** and press **F8** for settings. If voice input is unavailable, use the control button to type a request.
+
+Live keeps its Python packages separate. You can leave MARK installed. No Git, manual pip commands or local AI model download is required for the default launch.
+
+## Why I built it
+
 I started JARVIS because I wanted to talk to my laptop in English or Hinglish, open an app, and get back to work. My first offline version loaded an 8B model just to hear “Jarvis, open Brave.” On a 16 GB laptop that left less room for the work I was actually doing.
 
 I split listening, command handling and conversation so each can run independently. Now a shortcut can finish without loading a language model. When I want a longer conversation, I can use a local GGUF model or launch Gemini Live. I also built an Android companion that connects to the same Live session and a Science Lab for exploring models with voice, touch and gestures.
@@ -13,6 +26,40 @@ I split listening, command handling and conversation so each can run independent
 | Explore science models | `python jarvis.py lab` | A browser, with optional camera tracking |
 
 I use Python 3.11 for Classic. Run commands from the project root. On macOS use `python3` until the virtual environment is active.
+
+## Features and voice commands
+
+These examples show what you can ask in **Live**. Exact phrasing can vary. Desktop actions depend on your permissions, installed apps and the active session. Set a dedicated Workspace folder for project files.
+
+| Feature | What it does | Try it |
+| --- | --- | --- |
+| Voice and text | Speak in English or Hinglish, interrupt speech, use push-to-talk or type. Select audio devices in settings. | “Kal kahan chhoda tha?” |
+| Vision | Switch between a wave, a core and a humanoid face with audio-driven lip sync. Use the control button to attach files or pair a phone. | “Sakha, chehra dikhao.” |
+| Desktop control | Find installed apps, move or minimise windows, adjust volume and check system usage on request. | “Minimise Brave and tell me how much RAM is in use.” |
+| Screen and files | Inspect the visible screen with permission, find files and summarise supported documents. | “Explain the error on my screen.” |
+| Web and media | Search the web, check weather, look up flights, navigate supported browsers and play videos. Browser automation needs Playwright engines. | “What’s the weather in Mumbai?” |
+| Reminders and routines | Schedule reminders, run recurring tasks and check background work. The task indicator appears while tracked jobs run. | “Remind me in 20 minutes to check the build.” |
+| Memory | Save a checkpoint with the next step and recall it after a restart. | “Remember my progress. Next I need to test audio.” |
+| Android Link | Pair by QR, send reviewed commands to the desktop and opt into app-category alerts. The laptop must stay awake and reachable. | From the phone, “Open Calculator on my laptop.” |
+| Science Lab | Explore six teaching models by mouse, touch or camera gestures. The Live bridge controls the four Workbench modules. | Open **Science-Lab.cmd**, select Chaos and drag to rotate. |
+| Local modes | Classic runs offline voice commands after preparation. Lite handles quick typed tasks without a cloud key. | “What is 18 plus 24?” |
+
+### All 26 built-in JARVIS actions
+
+These ship alongside the MARK desktop tools. The names link the user-facing features to the [Python implementations](online/features). External accounts, device access and paid features remain opt-in.
+
+| Area | Actions | Functions and requirements |
+| --- | --- | --- |
+| Files and notes | `document_reader`, `knowledge_search`, `csv_analyst` | Read text and PDF passages, locate matching notes by line, profile CSV or TSV data and calculate aggregates. |
+| Coding | `repo_inspector`, `coding_workbench`, `developer_connect` | Inspect local Git history and changes, propose edits, open a project in VS Code or hand work to Claude Code. Install the relevant CLI first. |
+| GitHub | `github_connect`, `github_publisher` | Inspect repositories, prepare a reviewed draft pull request or publish an approved workspace project. Requires authenticated GitHub CLI and Git for publishing. |
+| Literature | `literature_research`, `research_sources`, `research_notebook`, `hypothesis_board` | Find arXiv and Crossref records, check Europe PMC sources, save source-linked notes and track hypothesis revisions. Metadata alone does not establish a paper’s findings. |
+| Maths and space | `scientific_lab`, `astronomy_research` | Calculate statistics, fit a line, run symbolic calculus or query NASA astronomy and exoplanet data. Online catalogues require internet. |
+| Interactive models | `jarvis_lab`, `virtual_lab`, `spatial_engineer`, `anatomy_connect` | Control the Workbench, explore geometric models, dimension 3D parts or request technical figures through Claude Code. Use `python jarvis.py spatial` for optional 3D assets. |
+| Communication | `mail_connect`, `whatsapp_connect` | Read authorised Gmail data, draft local email files or open a WhatsApp draft for review. You send the message yourself. |
+| Presentations and media | `presentation_studio`, `creative_studio` | Create editable PowerPoint drafts. Cloud image and video generation requires separate paid access and is disabled by default. |
+| Background work | `workflow_jobs`, `jarvis_resume` | Queue supported read tasks and save one explicit progress checkpoint in local plaintext. Keep secrets out of checkpoints. |
+| Software | `software_manager`, `self_upgrade` | Find packages, review Windows installations through WinGet and prepare source change proposals. Self-upgrade is disabled by default. |
 
 ## Classic offline
 
@@ -66,6 +113,20 @@ In one Linux smoke test, a synthetic “Jarvis, open Calculator” ended capture
 
 Cloud mode sends audio, relevant context and tool results to Gemini. Free access depends on Google's quotas and availability. A key alone cannot prove billing is disabled. This launcher does not set up billing. Paid generation in the recovered Creative Studio and self-upgrade are off by default. No automatic switch from offline to cloud.
 
+### Windows installation checks
+
+The launcher selects a supported 64-bit interpreter, creates an isolated environment and retries interrupted source downloads. It installs the Python libraries for PDF reading, PowerPoint, symbolic maths and Gmail authentication. Signing in to Gmail is optional. The installer checks package compatibility and verifies all 26 JARVIS actions.
+
+If the app closes during setup, read the last message in the launcher window. Run these from PowerShell in the extracted folder if you need to diagnose or repair an installation.
+
+| Command | When to use it |
+| --- | --- |
+| `.\Start-JARVIS.cmd check` | Confirm that all 26 built-ins registered. This does not test your microphone or online accounts. |
+| `.\Start-JARVIS.cmd setup` | Repair dependencies and retry browser downloads after a network interruption. Close JARVIS first. Your existing settings stay in place. |
+| `.\Start-JARVIS.cmd benchmark` | Check wave and face rendering without a Gemini key. |
+
+If the Playwright download is blocked, Live can still open. Automated browsing needs the browser downloads to finish. If typed requests work but speech fails, check Windows microphone privacy settings and the input device under F8.
+
 ### Vision
 
 Say “JARVIS, appear” or “Sakha, wave mode”. The upper-right button switches views, pairs a phone, attaches a file, accepts typed input, mutes or interrupts speech. Phone pairing needs the Live dashboard running. Use F8 for the full console and settings. The task indicator follows code jobs, active desktop tasks and workflow workers. An individual tool may finish before the next poll. The face uses the upstream mesh and speech timing with custom particle lighting. Keep the preview personal and noncommercial.
@@ -91,7 +152,7 @@ The Live runtime lives at `%LOCALAPPDATA%\JarvisAbhay\87ae1c6c50\live`. On macOS
 
 ### Built in versus optional
 
-[26 built-in actions](online/features.txt) register through the native action loader. They cover document and repository search, coding, research, calculations, notebooks, GitHub, communications, workflows, presentations, spatial tools and task recall. **jarvis_resume** stores one explicitly requested checkpoint in local plaintext. **jarvis_lab** controls the interactive Science Lab. Spatial geometry, Anatomy, cloud services and external app integrations depend on the corresponding local assets, accounts and tools. Optional Python packages are listed in online/requirements-*.txt. The original pack notes describe older standalone installers and are for historical reference only.
+[26 built-in actions](online/features.txt) register through the native action loader. They cover document and repository search, coding, research, calculations, notebooks, GitHub, communications, workflows, presentations, spatial tools and task recall. **jarvis_resume** stores one explicitly requested checkpoint in local plaintext. **jarvis_lab** controls the interactive Science Lab. Spatial geometry, Anatomy, cloud services and external app integrations depend on the corresponding local assets, accounts and tools. Live installs the four dependency lists in `online/requirements-*.txt` during setup. The original pack notes describe older standalone installers and are for historical reference only.
 
 For future features, use the separate extensions folder. A trusted Python file defines a PLUGIN dictionary with name, description and OBJECT parameters plus a run(parameters) function. Names must be unique. Extensions execute with local user permissions. They are independent of the 26 bundled actions.
 
@@ -163,6 +224,8 @@ Install only the features you need in a virtual environment. Download model file
 Lite releases its optional models after each request. It has no continuous listening, spoken replies or phone link.
 
 ## Tests
+
+The [Windows workflow](.github/workflows/windows-install.yml) targets Windows Server 2022 with 64-bit Python 3.11. It checks an installation in paths containing spaces, launches both browser engines, exercises the first-run UI without a key, benchmarks rendering and checks that repair keeps a configuration file. See [run history](https://github.com/Mahadev2004/Jarvis-Ai-Model/actions/workflows/windows-install.yml) for actual results. These checks do not exercise physical audio devices, a real Gemini conversation or an Android phone.
 
 Run `python -m unittest test_offline test_jarvis test_console_lite` with NumPy installed. Link tests use `python -m unittest test_companion` with FastAPI and httpx installed. In `online/mark-science-lab`, run `python -m unittest discover -s tests` and `node --test tests/*.test.mjs`.
 
