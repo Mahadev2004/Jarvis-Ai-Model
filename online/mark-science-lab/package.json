@@ -1,0 +1,10 @@
+{
+  "name": "mark-science-lab",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "description": "Local-first visual science lab. No npm install required.",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  }
+}

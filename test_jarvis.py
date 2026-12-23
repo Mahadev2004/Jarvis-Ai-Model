@@ -1,0 +1,62 @@
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import jarvis
+
+
+class DesktopTests(unittest.TestCase):
+    def test_isolation(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "source"
+            target = Path(folder) / "runtime"
+            (source / "config").mkdir(parents=True)
+            (source / "core").mkdir()
+            (source / "config/api_keys.json").write_text("do not copy")
+            (source / "core/prompt.txt").write_text("upstream")
+            (source / "main.py").write_text("self.ui.get_plugin_settings = self._plugin_registry.settings_schemas")
+            jarvis.stage(source, target)
+            self.assertFalse((target / "config/api_keys.json").exists())
+            self.assertIn("Sakha", (target / "core/prompt.txt").read_text(encoding="utf8"))
+            self.assertEqual((source / "core/prompt.txt").read_text(), "upstream")
+            tools = (target / "features.txt").read_text().split()
+            self.assertEqual(len(tools), 26)
+            for tool in tools:
+                self.assertTrue((target / "features" / (tool+".py")).exists())
+            with self.assertRaises(FileExistsError):
+                jarvis.stage(source, target)
+
+    @patch("urllib.request.urlopen", side_effect=AssertionError("unexpected network"))
+    @patch("jarvis.subprocess.call", return_value=0)
+    def test_offline_entrypoints(self, call, network):
+        for mode, name in [("lite","console_lite.py"),("offline","main.py")]:
+            with patch("sys.argv", ["jarvis.py", mode]):
+                self.assertEqual(jarvis.main(), 0)
+                call.assert_called_with([jarvis.sys.executable, name], cwd=jarvis.ROOT)
+
+    def test_live_reuses_install(self):
+        with patch("sys.argv", ["jarvis.py", "live"]), patch.object(jarvis,"LIVE", Path.cwd()), \
+             patch.object(jarvis,"PYTHON", Path(jarvis.sys.executable)), \
+             patch("jarvis.setup") as setup, patch("jarvis.subprocess.call",return_value=0):
+            self.assertEqual(jarvis.main(), 0)
+            setup.assert_not_called()
+
+    def test_failed_setup_is_not_published(self):
+        import io
+        import zipfile
+        with tempfile.TemporaryDirectory() as folder:
+            base = Path(folder)
+            payload = io.BytesIO()
+            with zipfile.ZipFile(payload,"w") as archive:
+                name = "Mark-LVIII-" + jarvis.REV
+                archive.writestr(name+"/main.py","self.ui.get_plugin_settings = self._plugin_registry.settings_schemas")
+                archive.writestr(name+"/core/prompt.txt","voice")
+            payload.seek(0)
+            with patch.object(jarvis,"HOME",base), patch.object(jarvis,"LIVE",base/"live"), \
+                 patch.object(jarvis,"PYTHON",Path(jarvis.sys.executable)), \
+                 patch("urllib.request.urlopen", return_value=payload), \
+                 patch("jarvis.install_dependencies",side_effect=OSError("interrupted")):
+                with self.assertRaises(OSError):
+                    jarvis.setup()
+                self.assertFalse(jarvis.LIVE.exists())

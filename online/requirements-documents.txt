@@ -1,0 +1,3 @@
+# Optional PDF extraction for the research companion pack; same venv as JARVIS.
+# TXT/Markdown, Europe PMC and hypothesis records need no additional package.
+pypdf==6.21.2

@@ -1,0 +1,53 @@
+MARK SPATIAL LAB — THIRD-PARTY SOFTWARE AND MODEL SOURCES
+
+Three.js 0.186.1
+Copyright the Three.js authors. MIT License.
+Files: three.module.js, three.core.js
+License: THREE-LICENSE.txt in this directory.
+Package: https://www.npmjs.com/package/three/v/0.186.1
+Documentation: https://threejs.org/docs/pages/WebGLRenderer.html
+
+MediaPipe Tasks Vision 1.1.1
+Copyright Google LLC and the MediaPipe authors. Apache License 2.0.
+Files: vision_bundle.mjs and wasm/vision_wasm_*.
+License and included license notices: MEDIAPIPE-LICENSE.txt.
+Package: https://www.npmjs.com/package/@mediapipe/tasks-vision/v/1.1.1
+Documentation:
+https://developers.google.com/edge/mediapipe/solutions/vision/hand_landmarker/web_js
+
+MediaPipe Hand Landmarker, float16, version 1
+File: hand_landmarker.task
+Source:
+https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task
+The Google Hand Tracking model card identifies the models as Apache 2.0 licensed:
+https://storage.googleapis.com/mediapipe-assets/Model%20Card%20Hand%20Tracking%20%28Lite_Full%29%20with%20Fairness%20Oct%202021.pdf
+
+Bundled dependency files are unmodified. Their download URLs, sizes, npm package
+integrity values (where supplied), and SHA-256 hashes are recorded in the pack's
+DEPENDENCY_RECEIPT.json. A package hash establishes matching bytes, not a security
+audit or a warranty. No affiliation with or endorsement by these projects is
+implied.
+
+CAMERA AND NETWORK SCOPE
+The lab loads these files from its own loopback server. It runs CPU hand-landmark
+inference in a browser worker. The lab does not record camera frames or send them
+to Mark's Python server. The server receives only camera/tracking status booleans,
+a hand count, and scene settings. Content Security Policy restricts scripts,
+workers, and network connections to this local origin. The upstream SDK's own
+documentation describes possible performance/utilization metrics; this pack
+does not depend on external telemetry or CDN requests. No claim is made about
+other applications, browser extensions, or Mark's separately configured services.
+
+MODEL INTERPRETATION
+Hand landmarks and pinch gestures are estimates, not calibrated measurements of
+the room or physical forces. The Mobius surface and tesseract are mathematical
+visualizations. The fourth tesseract coordinate is a spatial variable, not time.
+The orbit scene uses analytic Kepler motion with a fixed central mass and a test
+particle, in AU, years and solar masses, with G = 4*pi^2. It excludes perturbing
+bodies, relativity and collisions. Displayed body radii are exaggerated.
+
+Kepler equation reference:
+https://ssd.jpl.nasa.gov/planets/approx_pos.html
+
+The local scene and UI are an experimental Mark add-on. They are not a physical
+holographic display, an engineering CAD package, or evidence validating a theory.

@@ -1,0 +1,4 @@
+# Optional Gmail authorization only. Local email drafts and WhatsApp handoff use stdlib.
+google-auth-oauthlib==1.5.0
+google-auth==2.62.0
+keyring==25.7.0

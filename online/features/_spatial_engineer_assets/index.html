@@ -1,0 +1,70 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Mark Spatial Engineer</title>
+  <link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+<div id="app">
+  <header>
+    <div><b>MARK SPATIAL ENGINEER</b><span id="projectName"></span></div>
+    <div class="header-actions"><button id="reset">Reset view</button><button id="fullscreen">Fullscreen</button></div>
+  </header>
+  <div id="main">
+    <div id="viewport">
+      <div class="camera-panel" id="camera-panel">
+        <div class="camera-image">
+          <video id="camera-video" muted playsinline aria-label="Local camera preview"></video>
+          <canvas id="hand-overlay" aria-hidden="true"></canvas>
+          <div class="camera-placeholder" id="camera-placeholder">
+            <div class="hand-icon">✋</div>
+            <span>Camera is off</span>
+          </div>
+        </div>
+        <div class="camera-caption">
+          <span class="status-dot" id="camera-dot"></span>
+          <span id="camera-status">Mouse controls available</span>
+          <span id="hand-count">—</span>
+        </div>
+      </div>
+      <div class="gesture-pill hidden" id="gesture-status">Show a hand to begin</div>
+      <div class="vision-metrics hidden" id="vision-metrics"><span id="gesture-mode">IDLE</span><span id="inference-ms">— ms</span></div>
+    </div>
+    <aside>
+      <h3>Selected part</h3>
+      <div id="empty">Click a part in the scene.</div>
+      <div id="editor" hidden>
+        <label>Name<input id="name"></label>
+        <div class="grid"><label>X<input id="x" type="number" step="1"></label><label>Y<input id="y" type="number" step="1"></label><label>Z<input id="z" type="number" step="1"></label></div>
+        <div class="grid"><label>RX<input id="rx" type="number" step="1"></label><label>RY<input id="ry" type="number" step="1"></label><label>RZ<input id="rz" type="number" step="1"></label></div>
+        <div id="dims"></div>
+        <button id="apply">Apply precise edit</button>
+      </div>
+
+      <hr>
+      <h3>Hand tracking</h3>
+      <label class="camera-label">Camera
+        <div class="camera-row">
+          <select id="camera-select" aria-label="Camera device"><option value="">Default camera</option></select>
+          <button id="refresh-cameras" type="button" class="compact">Refresh</button>
+        </div>
+      </label>
+      <button id="hands" class="primary"><span id="camera-button-label">Enable hand control</span></button>
+      <p id="camera-detail" class="hint">Choose your laptop webcam if Windows also exposes Phone Link as a camera. Frames stay local to this browser.</p>
+      <div class="gesture-guide">
+        <div><b>1 hand pinch + move</b><span>Rotate view</span></div>
+        <div><b>2 hand pinches</b><span>Spread / close to zoom</span></div>
+        <div><b>Release fingers</b><span>Hold current view</span></div>
+      </div>
+
+      <hr><h3>Project</h3><pre id="status"></pre>
+      <p class="hint">Mouse drag rotates the view. Wheel zooms. Camera preview shows exactly what the local hand tracker sees. Use Mark for precise geometry commands.</p>
+    </aside>
+  </div>
+</div>
+<script>window.MARK_ENGINEER={token:"__TOKEN__",slug:"__SLUG__"}</script>
+<script type="module" src="/assets/app.js"></script>
+</body>
+</html>

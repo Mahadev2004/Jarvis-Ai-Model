@@ -7,3 +7,7 @@ models/
 *.wav
 identity/face_*
 memory/*.json
+config/api_keys.json
+*.sqlite3
+*.pem
+.venv*/

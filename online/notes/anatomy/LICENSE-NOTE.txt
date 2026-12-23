@@ -1,0 +1,3 @@
+This connector package is original integration code. It does not bundle the Anatomy repository.
+Anatomy is MIT licensed by its author; when installed, its own LICENSE remains in ~/.claude/skills/anatomy.
+Source: https://github.com/wheresryan22/anatomy

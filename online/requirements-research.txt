@@ -1,0 +1,3 @@
+# Optional: only scientific_lab's symbolic action needs this dependency.
+# Install into the same Python environment that runs JARVIS.
+sympy==1.14.0

@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Mark · Spatial Lab</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="./" aria-label="Mark Spatial Lab home"><span class="brand-mark">M<span></span></span><span>MARK<span class="brand-divider">/</span><b>SPATIAL LAB</b></span></a>
+    <div class="session-label"><span class="status-dot" id="server-dot"></span><span id="server-status">Connecting to local session</span><span class="version">PREVIEW 0.1</span></div>
+    <button class="button quiet" id="export-scene" title="Download the current parameters and view as JSON"><span aria-hidden="true">↓</span> Export scene</button>
+  </header>
+  <main class="workspace">
+    <aside class="library" aria-label="Experiment library">
+      <div class="section-heading">YOUR WORKSPACE <span>03</span></div>
+      <h1>Make room<br>for an idea.</h1>
+      <p class="intro">Explore a model.<br>Change a parameter.<br>See what follows.</p>
+      <div class="section-heading preset-heading">EXPERIMENTS</div>
+      <nav class="presets" aria-label="Choose an experiment">
+        <button class="preset active" data-scene="mobius" aria-pressed="true"><span class="preset-symbol mobius-symbol">∞</span><span><b>Möbius surface</b><small>Geometry · topology</small></span><span class="preset-arrow">↗</span></button>
+        <button class="preset" data-scene="tesseract" aria-pressed="false"><span class="preset-symbol cube-symbol">◇</span><span><b>Fourth dimension</b><small>4D → 3D projection</small></span><span class="preset-arrow">↗</span></button>
+        <button class="preset" data-scene="orbit" aria-pressed="false"><span class="preset-symbol orbit-symbol">◎</span><span><b>Orbital mechanics</b><small>Ideal two-body model</small></span><span class="preset-arrow">↗</span></button>
+      </nav>
+      <div class="library-bottom"><span class="tiny-cross">+</span><p>A place to test a model.<br><strong>Keep its assumptions visible.</strong></p><span class="vertical-rule"></span><small>LOCAL WORKSPACE<br>NO MODEL API REQUIRED</small></div>
+    </aside>
+    <section class="stage" id="stage" aria-label="Interactive three-dimensional experiment">
+      <div class="viewport" id="viewport"></div>
+      <div class="stage-heading"><div class="eyebrow" id="scene-category">EXPERIMENT 01 / GEOMETRY</div><h2 id="scene-title">One surface.<br>A different perspective.</h2><p id="scene-subtitle">A continuous strip with an odd number of half-twists.</p></div>
+      <div class="viewport-badge"><span class="status-dot cyan"></span><span id="renderer-status">Starting 3D view</span></div>
+      <div class="scene-error hidden" id="scene-error" role="alert"><span class="error-icon">!</span><h3>The 3D view could not start</h3><p id="scene-error-detail"></p></div>
+      <div class="axis-key" aria-label="World axes"><span class="axis-x">X</span><span class="axis-y">Y</span><span class="axis-z">Z</span></div>
+      <div class="camera-panel" id="camera-panel">
+        <div class="camera-image"><video id="camera-video" muted playsinline aria-label="Local camera preview"></video><canvas id="hand-overlay" aria-hidden="true"></canvas><div class="camera-placeholder" id="camera-placeholder"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M18 32V18a3 3 0 0 1 6 0v11-17a3 3 0 0 1 6 0v16-18a3 3 0 0 1 6 0v18-14a3 3 0 0 1 6 0v22l5-5c4-4 9 0 6 4L42 52c-5 8-20 7-24-2l-8-16c-2-5 3-7 6-3l5 7"/></svg><span>Camera is off</span></div></div>
+        <div class="camera-caption"><span class="status-dot" id="camera-dot"></span><span id="camera-status">Mouse controls available</span><span id="hand-count">—</span></div>
+      </div>
+      <div class="gesture-pill hidden" id="gesture-status" aria-live="polite">Show a hand to begin</div>
+      <div class="view-dock" role="group" aria-label="View controls"><button id="toggle-animation" title="Pause animation" aria-label="Pause animation">Ⅱ</button><span class="dock-separator"></span><button id="zoom-out" aria-label="Zoom out" title="Zoom out">−</button><span id="zoom-value">100%</span><button id="zoom-in" aria-label="Zoom in" title="Zoom in">+</button><span class="dock-separator"></span><button id="reset-view" aria-label="Reset camera view" title="Reset view">↺</button><button id="fullscreen" aria-label="Enter fullscreen" title="Fullscreen">⛶</button></div>
+      <div class="stage-footer"><span>DRAG TO ROTATE <i>·</i> SCROLL TO ZOOM</span><span id="frame-status">LOCAL RENDERER</span></div>
+    </section>
+    <aside class="inspector" aria-label="Experiment parameters">
+      <div class="section-heading">EXPERIMENT CONTROLS <span class="tiny-cross">+</span></div>
+      <div class="inspector-title"><h2 id="inspector-title">Möbius surface</h2><span id="model-tag">MATHEMATICAL MODEL</span></div>
+      <div id="parameter-controls" class="parameter-controls"></div>
+      <div class="measurement-block"><div class="section-heading">OBSERVATIONS</div><div id="measurements"></div></div>
+      <div class="model-note"><span class="note-icon">i</span><p id="model-note">This explores a geometric surface. It does not model time travel or establish a physical mechanism.</p></div>
+      <div class="hand-controls"><div class="section-heading">WORK WITH YOUR HANDS</div><div class="camera-choice"><label for="camera-select">Camera</label><div class="camera-choice-row"><select id="camera-select" aria-label="Camera device"><option value="">Default camera</option></select><button class="button quiet" id="refresh-cameras" type="button">Refresh</button></div></div><button class="button primary" id="enable-camera"><span class="camera-button-icon">✧</span><span id="camera-button-label">Enable hand control</span></button><p id="camera-detail">Choose the laptop webcam if Windows also exposes a Phone Link camera. The live preview stays local to this browser.</p><div class="gesture-guide"><div><span>01</span><p><b>Pinch + move</b><small>Rotate the model</small></p></div><div><span>02</span><p><b>Pinch with both hands</b><small>Move apart to zoom in</small></p></div><div><span>03</span><p><b>Release</b><small>Hold the current view</small></p></div></div></div>
+    </aside>
+  </main>
+  <footer class="bottom-bar"><span><span class="status-dot cyan"></span> A VIRTUAL LAB, ON YOUR SCREEN</span><span id="save-status">Parameters are temporary · Export to keep a record</span><a href="vendor/THIRD-PARTY-NOTICES.txt" target="_blank" rel="noopener">Credits &amp; sources ↗</a></footer>
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+</body>
+</html>
