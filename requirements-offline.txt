@@ -1,0 +1,7 @@
+# Voice commands. Run python main.py --prepare once while connected.
+numpy>=1.26,<3
+sounddevice>=0.5,<1
+faster-whisper>=1.2,<2
+pyttsx3>=2.99,<3; sys_platform != "darwin"
+# Optional local chat needs llama-cpp-python and your own instruct GGUF.
+# Optional face commands need opencv-python.

@@ -8,7 +8,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import List, Optional, Dict
 
-from identity.face_db import FaceDB  # adjust import if your folder name differs
+from functools import cached_property
+import sys
+import webbrowser
+import operator
+from decimal import Decimal
 
 
 # -----------------------------
@@ -87,7 +91,7 @@ def _normalize_app_name(app: str) -> str:
 
 
 def _winget_ok() -> bool:
-    return shutil.which("winget") is not None
+    return os.getenv("JARVIS_NETWORK_SKILLS") == "1" and shutil.which("winget") is not None
 
 
 def _winget_install(app: str) -> bool:
@@ -147,22 +151,31 @@ def _cmd_start_fallback(arg: str) -> bool:
         return False
 
 
-def _open_url(url: str) -> bool:
-    try:
-        subprocess.Popen(["cmd", "/c", "start", "", url], close_fds=True)
-        return True
-    except Exception:
-        return False
-
-
 def _launch_app(app: str) -> bool:
     app = _normalize_app_name(app)
     if not app:
         return False
 
+    if sys.platform == "darwin" and app != "youtube":
+        name = {"brave": "Brave Browser", "chrome": "Google Chrome"}.get(app, app)
+        return subprocess.run(["/usr/bin/open", "-a", name], check=False).returncode == 0
+
     # youtube special case
     if app == "youtube":
-        return _open_url("https://www.youtube.com")
+        if os.getenv("JARVIS_NETWORK_SKILLS") != "1":
+            return False
+        return webbrowser.open("https://www.youtube.com")
+
+    # Fast path for built-in Windows utilities. Avoid spawning PowerShell.
+    if os.name != "nt":
+        return False
+    if app in {"notepad", "calculator", "calc"}:
+        exe = "notepad.exe" if app == "notepad" else "calc.exe"
+        try:
+            subprocess.Popen([str(Path(os.environ["SystemRoot"]) / "System32" / exe)])
+            return True
+        except (OSError, KeyError):
+            return False
 
     # 1) Best: StartApps database
     if _powershell_startapps_launch(app):
@@ -175,6 +188,25 @@ def _launch_app(app: str) -> bool:
 # -----------------------------
 # Router
 # -----------------------------
+def simple_math(text):
+    """Resolve short arithmetic locally, even when no chat model is installed."""
+    match = re.fullmatch(
+        r"(?:(?:calculate|what is|what's)\s+)?(-?\d{1,12}(?:\.\d{1,8})?)\s*"
+        r"(plus|minus|times|multiplied by|divided by|[+*/x-])\s*"
+        r"(-?\d{1,12}(?:\.\d{1,8})?)[?.!]?(?:\s+(?:respond|answer|reply) with (?:just |only )?(?:the )?(?:number|result)[.!]?)?",
+        text,
+    )
+    if not match:
+        return None
+    a, symbol, b = match.groups()
+    fn = {"+": operator.add, "plus": operator.add, "-": operator.sub, "minus": operator.sub,
+          "x": operator.mul, "times": operator.mul, "multiplied by": operator.mul, "*": operator.mul,
+          "divided by": operator.truediv, "/": operator.truediv}[symbol]
+    if fn == operator.truediv and not Decimal(b):
+        return "Division by zero is undefined."
+    return format(fn(Decimal(a), Decimal(b)).normalize(), "f")
+
+
 class IntentRouter:
     """
     Fixes:
@@ -185,9 +217,13 @@ class IntentRouter:
 
     def __init__(self):
         self.jobs = JobQueue()
-        self.face_db = FaceDB(camera_index=0)
 
         self._pending_install_app: Optional[str] = None
+
+    @cached_property
+    def face_db(self):
+        from identity.face_db import FaceDB
+        return FaceDB(camera_index=0)
 
     def detect_intent(self, text: str) -> str:
         t = _norm(text)
@@ -199,12 +235,12 @@ class IntentRouter:
             return "install_no"
 
         # exit safety (main also checks)
-        if any(w in t for w in ("exit", "quit", "band ho jao", "close")):
+        if t in {"exit", "quit", "band ho jao", "close"}:
             return "exit"
 
         # ✅ Vision should be checked BEFORE app_open
         vision_keywords = ("camera", "cam", "face", "recognize", "detect", "enroll", "remember my face")
-        if any(k in t for k in vision_keywords):
+        if any(re.search(r"\b" + k + r"\b", t) for k in vision_keywords):
             return "vision"
 
         # WhatsApp messaging explicit
@@ -219,6 +255,9 @@ class IntentRouter:
 
     def handle(self, text: str, brain) -> str:
         t = _norm(text)
+        answer = simple_math(t)
+        if answer is not None:
+            return answer
         intent = self.detect_intent(t)
 
         if intent == "exit":
@@ -247,7 +286,7 @@ class IntentRouter:
         # WhatsApp send (placeholder)
         # -------------------------
         if intent == "whatsapp_send":
-            return "Main WhatsApp message send kar sakta hoon. Kisko aur kya message bhejna hai?"
+            return "WhatsApp sending is unavailable in Classic."
 
         # -------------------------
         # Vision
@@ -282,13 +321,15 @@ class IntentRouter:
         # App open
         # -------------------------
         if intent == "app_open":
-            m = re.search(r"\b(open|start|launch)\b\s+(.*)$", t)
+            m = re.search(r"\b(open|start|launch)\b[\s.,:-]+(.+)$", t)
             app = (m.group(2).strip() if m else "").strip()
             app = _normalize_app_name(app)
 
             if not app:
                 return "Kis app ko open karna hai? (e.g., 'open brave')"
 
+            if app == "youtube" and os.getenv("JARVIS_NETWORK_SKILLS") != "1":
+                return "YouTube requires network skills. They are off in Classic."
             ok = _launch_app(app)
             if ok:
                 return f"ठीक है, main {app} open kar raha hoon."

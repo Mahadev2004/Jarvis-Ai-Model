@@ -3,7 +3,6 @@
 # =========================
 
 from pathlib import Path
-import torch
 
 BASE_DIR = Path(__file__).resolve().parent
 MODELS_DIR = BASE_DIR / "models"
@@ -16,7 +15,18 @@ LLM_MODEL_PATH = str(MODELS_DIR / "llm" / "Llama-3-8B-Instruct.Q4_K_M.gguf")
 SD_MODEL_PATH = str(MODELS_DIR / "sd" / "v1-5-pruned-emaonly.safetensors")
 SVD_MODEL_PATH = str(MODELS_DIR / "sdxl" / "svd_xt_1_1.safetensors")
 
-DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
+def __getattr__(name):
+    """Only skills that request DEVICE need a PyTorch probe."""
+    if name != "DEVICE":
+        raise AttributeError(name)
+    try:
+        import torch
+        device = "cuda" if torch.cuda.is_available() else "cpu"
+    except ImportError:
+        device = "cpu"
+    globals()["DEVICE"] = device
+    return device
+
 WAKE_WORD = "jarvis"
 
 DOWNLOAD_DIR = BASE_DIR / "downloads"

@@ -1,25 +1,27 @@
-import pyttsx3
+"""Use installed voices only. Missing speech support leaves console replies available."""
+import sys
+import subprocess
+
 
 class SimpleTTS:
     def __init__(self):
-        try:
-            # SAPI5 engine (same as your working test)
-            self.engine = pyttsx3.init("sapi5")
-            self.engine.setProperty("rate", 175)  # thoda normal speed
-        except Exception as e:
-            print("[TTS INIT ERROR]:", e)
-            self.engine = None
+        self.engine = None
+        self.disabled = False
 
-    def speak(self, text: str):
-        # console pe hamesha text dikhayega
-        print(f"🤖 Jarvis: {text}")
-
-        if not self.engine:
+    def speak(self, text):
+        print(f"JARVIS: {text}")
+        if self.disabled or not text:
             return
-
-        # EXACTLY same pattern jo tumne manually chalaya tha
         try:
+            if sys.platform == "darwin":
+                subprocess.run(["/usr/bin/say"], input=text, text=True, check=True)
+                return
+            if self.engine is None:
+                import pyttsx3
+                self.engine = pyttsx3.init()
+                self.engine.setProperty("rate", 175)
             self.engine.say(text)
             self.engine.runAndWait()
-        except Exception as e:
-            print("[TTS ERROR]:", e)
+        except Exception as exc:
+            self.disabled = True
+            print(f"Local speech output unavailable. Continuing in text mode: {exc}")

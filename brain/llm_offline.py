@@ -2,7 +2,8 @@
 from __future__ import annotations
 import json
 from typing import List, Dict, Any
-from llama_cpp import Llama
+import os
+from pathlib import Path
 from config import LLM_MODEL_PATH  # tumhare config.py me defined
 
 # Optional defaults; agar future me config me add karna ho to easy hai
@@ -21,12 +22,20 @@ class BrainLLM:
     """
 
     def __init__(self):
-        print(f"[BrainLLM] Loading LLaMA model from: {LLM_MODEL_PATH}")
+        path = Path(os.getenv("JARVIS_GGUF") or LLM_MODEL_PATH).expanduser()
+        if not path.is_file():
+            raise FileNotFoundError("For local chat, set JARVIS_GGUF to an instruct GGUF file.")
+        from llama_cpp import Llama
+        threads = max(1, min(4, (os.cpu_count() or 2) // 2))
+        print(f"[BrainLLM] Loading {path.name}")
         self.llm = Llama(
-            model_path=LLM_MODEL_PATH,
+            model_path=str(path),
             n_ctx=LLM_CTX,
             logits_all=False,
-            n_threads=0,   # 0 => auto-detect based on CPU cores
+            n_threads=threads,
+            n_threads_batch=threads,
+            use_mmap=True,
+            verbose=False,
         )
 
         # Base identity / behaviour prompt
@@ -65,12 +74,14 @@ class BrainLLM:
 
     # ---------------- core chat ---------------- #
 
-    def chat(self, history: List[Dict[str, str]]) -> str:
+    def chat(self, history: List[Dict[str, str]] | str) -> str:
         """
         :param history: list of {role: 'user'|'assistant'|'system', content: str}
         """
-        if not isinstance(history, list) or not history:
-            history = []
+        if isinstance(history, str):
+            history = [{"role": "user", "content": history}]
+        if not history:
+            raise ValueError("A chat message is required")
 
         # System message ko ensure karo
         messages: List[Dict[str, str]] = [{"role": "system", "content": self.system_prompt}]

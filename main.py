@@ -1,163 +1,124 @@
-from __future__ import annotations
-
-import inspect
+"""JARVIS Classic. Local command routing, optional GGUF chat and installed voices."""
+import argparse
+import os
 import re
+import threading
 import time
 
-from stt.whisper_cpp import WhisperSTT
-from brain.llm_offline import BrainLLM
 from skills.router import IntentRouter
-from tts.tts_edge import SimpleTTS
-from memory.background_learner import BackgroundLearner
+from stt.whisper_cpp import WhisperSTT
+from tts.tts_pyttsx3 import SimpleTTS
+
+WAKE = re.compile(r"\b(?:hey[ ,]+)?(?:jarvis|jervis|darvis|derrish|douglas|sakha|जार्विस|सखा)\b", re.I)
+EXIT = {"quit", "exit", "band ho jao", "close yourself", "stop jarvis",
+        "jarvis stop", "jarvis band ho jao", "jarvis exit", "jarvis quit"}
 
 
-EXIT_WORDS = {
-    "quit",
-    "exit",
-    "band ho jao",
-    "close yourself",
-    "stop jarvis",
-    "jarvis stop",
-    "jarvis band ho jao",
-    "jarvis exit",
-    "jarvis quit",
-}
-
-WAKE_WORDS = {"jarvis", "jervis", "darvis", "derrish", "douglas"}  # common mishears
+def command_from(text, typed=False):
+    if typed:
+        return text.strip()
+    if not WAKE.search(text):
+        return None
+    return " ".join(WAKE.sub(" ", text).split()).strip(" ,.:;!?।")
 
 
-def _safe_listen_and_transcribe(stt: WhisperSTT):
-    fn = stt.listen_and_transcribe
-    try:
-        sig = inspect.signature(fn)
-    except Exception:
-        sig = None
+class LocalChat:
+    """Hold one model across follow-ups and release it when idle."""
+    def __init__(self, idle=120):
+        self.idle = idle
+        self.lock = threading.Lock()
+        self.model = self.timer = None
 
-    if sig is None:
-        return fn()
+    def chat(self, text):
+        with self.lock:
+            if self.timer:
+                self.timer.cancel()
+                self.timer = None
+            if self.model is None:
+                from brain.llm_offline import BrainLLM
+                self.model = BrainLLM()
+            try:
+                return self.model.chat(text)
+            finally:
+                # A cancelled timer can already be waiting for the lock.
+                if self.idle > 0:
+                    self.timer = threading.Timer(self.idle, self._expire)
+                    self.timer.daemon = True
+                    self.timer.start()
+                else:
+                    self._release()
 
-    params = sig.parameters
-    if "duration" in params:
-        return fn(duration=5)
-    return fn()
+    def _expire(self):
+        with self.lock:
+            if self.timer is threading.current_thread():
+                self._release()
 
+    def _release(self):
+        if self.timer:
+            self.timer.cancel()
+            self.timer = None
+        if self.model:
+            model, self.model = self.model, None
+            model.llm.close()
 
-def _normalize(text: str) -> str:
-    return (text or "").strip().lower()
-
-
-def _has_wake_word(text: str) -> bool:
-    t = _normalize(text)
-    if not t:
-        return False
-    # if any wake word appears anywhere
-    return any(w in t.split() for w in WAKE_WORDS) or any(w in t for w in WAKE_WORDS)
-
-
-def _strip_all_wake_words(text: str) -> str:
-    """
-    Removes ALL wake words (not just first), fixes "Jarvis. Jarvis." -> empty.
-    """
-    t = (text or "").strip()
-    if not t:
-        return t
-
-    low = t.lower()
-    for w in WAKE_WORDS:
-        # remove occurrences with word boundaries
-        low = re.sub(rf"\b{re.escape(w)}\b", " ", low)
-
-    # restore using lower-cleaned string (we don't need original casing)
-    low = re.sub(r"[^\w\s-]", " ", low)
-    low = re.sub(r"\s+", " ", low).strip()
-    return low
+    def close(self):
+        with self.lock:
+            self._release()
 
 
 def main():
-    stt = WhisperSTT()
-    brain = BrainLLM()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--text", action="store_true", help="Keyboard and console only")
+    parser.add_argument("--prepare", action="store_true", help="Download/cache Whisper before going offline")
+    args = parser.parse_args()
+    stt = WhisperSTT(lang=os.getenv("JARVIS_LANGUAGE", "auto"))
+    if args.prepare:
+        stt.load(download=True)
+        print("Whisper is ready:", stt.name)
+        return
+    if not args.text:
+        try:
+            stt.load()
+        except Exception as exc:
+            raise SystemExit(f"Voice unavailable: {exc}\nRun python main.py --prepare while online or use --text.")
+    chat = LocalChat(int(os.getenv("JARVIS_IDLE_SECONDS", "120")))
     router = IntentRouter()
-    tts = SimpleTTS()
-
-    # Background learner compatibility
+    speak = print if args.text else SimpleTTS().speak
+    print("JARVIS Classic | Type a command or say 'Jarvis' followed by a command. Quit to exit.")
     try:
-        bg = BackgroundLearner(brain)
-        if hasattr(bg, "start"):
-            bg.start()
-    except Exception:
-        try:
-            bg = BackgroundLearner()
-            if hasattr(bg, "start"):
-                bg.start()
-        except Exception:
-            pass
-
-    print("🤖 Jarvis: Namaste, main Jarvis hoon, ready for your command.")
-    print("Say wake word then command (e.g., 'Jarvis open brave'). Say 'quit' to exit.\n")
-
-    while True:
-        print("🎙️ Listening...")
-
-        start_stt = time.time()
-        try:
-            user_text = _safe_listen_and_transcribe(stt)
-        except Exception as e:
-            print(f"[STT] Error: {e}")
-            time.sleep(0.2)
-            continue
-
-        stt_latency = time.time() - start_stt
-        clean = _normalize(user_text)
-
-        # show exactly what STT heard
-        if clean:
-            print(f"🗣️ Heard: {user_text}  | stt={stt_latency:.2f}s")
-
-        # blank transcript -> do nothing
-        if not clean:
-            time.sleep(0.12)
-            continue
-
-        # HARD EXIT works even without wake word
-        if any(w in clean for w in EXIT_WORDS):
-            print("🤖 Jarvis: Theek hai, exit kar raha hoon.")
-            return
-
-        # Wake gate
-        if not _has_wake_word(user_text):
-            print(f"[Wake] Wake word nahi mila → ignoring. | stt={stt_latency:.2f}s")
-            continue
-
-        # Remove ALL wake words
-        command = _strip_all_wake_words(user_text)
-        cmd_clean = _normalize(command)
-
-        # Wake-only
-        if not cmd_clean:
-            tts.speak("Haan Abhay, bolo.")
-            continue
-
-        # route
-        start_brain = time.time()
-        try:
-            reply = router.handle(cmd_clean, brain=brain)
-        except Exception as e:
-            reply = f"Sorry, ek error aaya: {e}"
-        brain_latency = time.time() - start_brain
-
-        print(f"[Latency] stt={stt_latency:.2f}s | brain/router={brain_latency:.2f}s")
-
-        try:
-            tts.speak(reply)
-        except Exception as e:
-            print(f"[TTS] Error: {e}")
-
-        # drain job queue
-        try:
-            for msg in router.jobs.pop_done_messages():
-                tts.speak(msg)
-        except Exception:
-            pass
+        while True:
+            try:
+                text = input("> ") if args.text else stt.listen_and_transcribe()
+            except EOFError:
+                break
+            except Exception as exc:
+                raise SystemExit(f"Voice input failed: {exc}\nTry python main.py --text.")
+            if not text.strip():
+                continue
+            if not args.text:
+                print("Heard:", text)
+            cmd = command_from(text, args.text)
+            if text.lower().strip(" ,.!?।") in EXIT or (cmd and cmd.lower() in EXIT):
+                break
+            if cmd is None:
+                continue
+            if not cmd:
+                speak("Haan Abhay, bolo.")
+                continue
+            started = time.monotonic()
+            try:
+                reply = router.handle(cmd, brain=chat)
+            except Exception as exc:
+                print("Command unavailable:", exc)
+                continue
+            print(f"Response time after transcription: {time.monotonic()-started:.2f}s")
+            speak(reply)
+            for message in router.jobs.pop_done_messages():
+                speak(message)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        chat.close()
 
 
 if __name__ == "__main__":
