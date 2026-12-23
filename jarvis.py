@@ -18,12 +18,23 @@ PYTHON = ENV / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 URL = f"https://codeload.github.com/FatihMakes/Mark-LVIII/zip/{REV}"
 
 
-def stage(source, target):
+def stage(source, target, *, downloaded=False):
     """Assemble in a new folder. Never merge an existing user's Mark config."""
     if target.exists():
         raise FileExistsError(target)
-    shutil.copytree(source, target, ignore=shutil.ignore_patterns(
-        ".git", ".env", "__pycache__", "api_keys.json", "long_term.json", "*.pem"))
+    ignored = shutil.ignore_patterns(".git", ".env", "__pycache__", "api_keys.json", "long_term.json", "*.pem")
+    if downloaded:
+        # The archive is disposable. Reuse the extraction instead of copying it.
+        for root, dirs, files in os.walk(source):
+            for name in ignored(root, dirs + files):
+                if name in dirs:
+                    dirs.remove(name)
+                    shutil.rmtree(Path(root) / name)
+                else:
+                    (Path(root) / name).unlink()
+        source.rename(target)
+    else:
+        shutil.copytree(source, target, ignore=ignored)
     for folder in ("features", "tools", "mark-science-lab"):
         shutil.copytree(PACK / folder, target / folder, dirs_exist_ok=True,
                         ignore=shutil.ignore_patterns("__pycache__", "*.sqlite3"))
@@ -78,7 +89,7 @@ def setup():
             archive.extractall(folder)
         source = folder / ("Mark-LVIII-" + REV)
         target = folder / "assembled"
-        stage(source, target)
+        stage(source, target, downloaded=True)
         install_dependencies(target)
         verify(target)
         target.rename(LIVE)
@@ -100,22 +111,38 @@ def extensions():
 def main():
     parser = argparse.ArgumentParser()
     modes = ["lite", "offline", "setup", "live", "check", "spatial", "lab", "extensions"]
-    parser.add_argument("mode", nargs="?", choices=modes)
+    parser.add_argument("mode", nargs="?", choices=modes + ["menu", "console", "benchmark", "hands"], default="live")
     mode = parser.parse_args().mode
-    if not mode:
+    if mode == "menu":
         print("JARVIS  /  Sakha\n1  Lite    2  Classic offline    3  Install Gemini Live\n4  Gemini Live    5  Check features    6  Install spatial assets    7  Science Lab    8  Extensions")
-        selection = input("Choose 1–8 [1] ").strip() or "1"
+        selection = input("Choose 1–8 [4] ").strip() or "4"
         if selection not in list("12345678"):
-            raise SystemExit("Choose a number from 1 to 7.")
+            raise SystemExit("Choose a number from 1 to 8.")
         mode = modes[int(selection)-1]
+    if mode == "lab":
+        env = os.environ.copy()
+        assets = LIVE / "features/_virtual_lab_assets/vendor"
+        if not (assets / "hand_landmarker.task").is_file():
+            assets = HOME / "standalone-assets/features/_virtual_lab_assets/vendor"
+        env["JARVIS_HAND_ASSETS"] = str(assets)
+        env["JARVIS_LAB_DATA"] = str(LIVE / "mark-science-lab/data" if LIVE.exists() else HOME / "standalone-lab")
+        return subprocess.call([sys.executable, "server.py", "--open-browser"], cwd=PACK/"mark-science-lab", env=env)
+    if mode == "hands":
+        from online.spatial_assets import install
+        return install(LIVE if LIVE.exists() else HOME / "standalone-assets", hands_only=True)
+    if mode == "spatial" and not LIVE.exists():
+        from online.spatial_assets import install
+        return install(HOME / "standalone-assets")
     if mode == "setup":
         return setup()
     if mode in {"lite", "offline"}:
         return subprocess.call([sys.executable, "console_lite.py" if mode=="lite" else "main.py"], cwd=ROOT)
-    if mode == "live" and (not LIVE.exists() or not PYTHON.exists()):
+    if mode in {"live", "console"} and (not LIVE.exists() or not PYTHON.exists()):
         setup()
     if not LIVE.exists() or not PYTHON.exists():
         raise SystemExit("First run python jarvis.py setup")
+    if mode == "benchmark":
+        return subprocess.call([PYTHON, "-X", "utf8", str(ROOT / "vision" / "benchmark.py")], cwd=LIVE)
     if mode == "check":
         return verify()
     if mode == "extensions":
@@ -123,14 +150,16 @@ def main():
     if mode == "spatial":
         from online.spatial_assets import install
         return install(LIVE)
-    if mode == "lab":
-        return subprocess.call([PYTHON, "server.py", "--open-browser"], cwd=LIVE/"mark-science-lab")
     print("Online mode sends voice and relevant tool context to Gemini. Use an unbilled project.", flush=True)
-    return subprocess.call([PYTHON, "-X", "utf8", "main.py"], cwd=LIVE)
+    env = os.environ.copy()
+    for name in ("OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "VECLIB_MAXIMUM_THREADS", "OMP_NUM_THREADS"):
+        env.setdefault(name, "1")
+    entry = LIVE / "main.py" if mode == "console" else ROOT / "vision" / "run.py"
+    return subprocess.call([PYTHON, "-X", "utf8", str(entry)], cwd=LIVE, env=env)
 
 
 if __name__ == "__main__":
     try:
         sys.exit(main())
     except (OSError, zipfile.BadZipFile, subprocess.CalledProcessError) as exc:
-        raise SystemExit(f"JARVIS could not finish: {exc}. Check the messages above. For Live setup, retry option 3. Lite remains available.")
+        raise SystemExit(f"JARVIS could not finish: {exc}. Check the messages above. For Live setup, retry python jarvis.py setup. Lite remains available.")

@@ -1,0 +1,577 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>JARVIS Universe</title><style>#atlas,#atlas *{box-sizing:border-box}
+#atlas[hidden],#atlas [hidden],#atlasBack[hidden]{display:none!important}
+#atlas{position:fixed;inset:0;z-index:5000;background:#040611;color:#eaf4ff;font:14px system-ui;isolation:isolate}
+#sky{width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#sky:active{cursor:grabbing}
+#atlas button,#atlasBack{height:auto;min-height:36px;border-radius:30px;padding:8px 15px;border:1px solid #aacaff40;background:#0c1124e8;color:#dce9ff;font:500 13px system-ui;cursor:pointer;white-space:nowrap}
+#atlas button:hover,#atlas button:focus-visible,#atlas [aria-pressed=true],#atlas #go{color:#06101c;background:#a1e9ff}
+#atlasTop,#atlasFoot,#tray,#atlasInfo,#poseInfo,#atlasBack{position:absolute;display:flex;align-items:center;gap:8px}
+#atlasTop{top:20px;left:3%;right:3%;flex-wrap:wrap}
+#atlasTop strong{letter-spacing:4px;margin-right:auto;font-weight:500}
+#atlasFoot{bottom:20px;left:3%;right:3%;justify-content:center;flex-wrap:wrap}
+#atlasInfo,#tray{flex-direction:column;align-items:flex-start;max-width:310px;line-height:1.55}
+#atlasInfo{left:4%;top:19%;pointer-events:none}
+#atlasInfo h2{font:400 clamp(24px,3vw,50px) system-ui;color:white;letter-spacing:-1px;margin:0}
+#atlasInfo small,#poseInfo{font:12px monospace;color:#91ddec;letter-spacing:1px}
+#tray{bottom:84px;left:50%;transform:translateX(-50%);width:max-content;max-width:94vw;flex-direction:row;background:#091021eb;border:1px solid #a2cbff36;padding:10px 16px;border-radius:20px;flex-wrap:wrap;justify-content:center}
+#tray input{accent-color:#80deff;width:min(190px,40vw)}
+#poseInfo{top:80px;right:4%;max-width:50%;text-align:right}
+#finger{position:absolute;width:23px;height:23px;border:2px solid #9bffed;box-shadow:0 0 12px #64dfff;border-radius:50%;pointer-events:none;transform:translate(-50%,-50%)}
+#atlasBack{position:fixed;bottom:8px;right:14px;z-index:300}
+#atlasHelp{background:#090e20f5;color:#edf3ff;border:1px solid #86d4ff45;max-width:min(440px,90vw);padding:24px;border-radius:18px;line-height:1.65;margin:auto}
+#atlasHelp::backdrop{background:#0009}
+@media(max-width:900px){#atlasInfo{top:12%;max-width:88%;font-size:12px}#atlasTop{top:9px}#atlasTop strong{font-size:11px;letter-spacing:1px}#atlas button{padding:6px 9px;font-size:12px}#atlasFoot{bottom:9px}#tray{bottom:65px}#poseInfo{top:63px}}
+@media(max-width:530px){#atlasTop strong{width:100%}#atlasInfo{top:15%;gap:3px}#tray{bottom:96px}#poseInfo{top:87px}#atlasFoot{gap:4px}}
+@media(max-width:530px){
+ #atlas.inside #atlasInfo{top:13%;font-size:11px;line-height:1.35}
+ #atlas.inside #atlasInfo h2{font-size:20px}
+ #atlas.inside #tray{bottom:82px;padding:7px 12px;gap:6px}
+ #atlas.inside #atlasFoot{gap:3px}
+ #atlas.inside button{min-height:30px;font-size:11px}
+}
+</style></head><body><button id="atlasBack" hidden></button><section id="atlas" aria-label="Science universe">
+ <canvas id="sky" aria-label="Drag to orbit and scroll to zoom. Use arrows and Enter to select."></canvas>
+ <div id="atlasTop"><strong>JARVIS / SCIENCE</strong><button id="toLab">Workbench</button><button id="cam" aria-pressed="false">Gestures off</button><button id="guide">Guide</button><button id="present">Full screen</button></div>
+ <div id="atlasInfo"><small id="tag"></small><h2 id="topic"></h2><span id="details"></span><span id="formula"></span><small id="reading"></small></div>
+ <span id="poseInfo" role="status"></span><div id="finger" hidden></div>
+ <div id="tray" hidden><label for="variable" id="parameter"></label><input type="range" id="variable"><output id="amount"></output><button id="go">Enter lab</button></div>
+ <div id="atlasFoot"><button id="universe">Universe</button><button id="prev">←</button><button id="next">→</button><button id="pauseSky">Pause</button><button id="recenter">Reset</button><button id="picture">Save PNG</button><button id="explain">Read guide</button></div>
+ <dialog id="atlasHelp"><h2>Explore by hand</h2>Drag to rotate, scroll or pinch to zoom. Click a world, then enter. Use ← →, Enter, R, G, + or −.<p>Pinch to rotate. Spread two pinches to zoom. Point to aim, then pinch to select and move the scene. Swipe with an open hand to change subjects.</p><p>Hold a palm to stop narration, a fist to pause or resume, two fingers to switch views or a thumb up to enter the selected lab. Gestures only control this lab. Switching tabs turns off the camera.</p><button id="guideClose">Got it</button></dialog>
+</section><script type="module">// All lengths are in scene units. Projection and mesh generation are independent of the DOM.
+const {sin,cos,sqrt,PI,exp}=Math, tau=PI*2;
+const labs=[
+ ['Strings','Harmonic',1,9,3,'A fixed string has nodes at both ends. Increase n and count the stationary points.','y = A sin(nπx/L) cos(nωt)'],
+ ['Quantum well','State',1,7,2,'An infinite well confines a particle. The bright curve shows probability density. Count the internal zeros.','L |ψ|² = 2 sin²(nπx/L)'],
+ ['Black hole','Mass (solar)',1,30,10,'Change the mass of a non-rotating black hole. The ring marks the horizon. The surrounding disk is illustrative.','rₛ = 2GM/c²'],
+ ['Wormhole','Throat radius',1,8,3,'Trace the two sheets through a minimum radius. This idealised spatial slice omits time and matter.','r = b cosh(z/b)'],
+ ['Geometry','Twists',1,7,1,'Follow an edge of the twisted strip. Odd half-turns join both edges into one continuous boundary.','θ = k u / 2'],
+ ['Chaos','Rayleigh ρ',10,45,28,'Two paths start 0.001 apart in x. Compare their separation with ρ at 15 and 28. Time is in model units.','ẋ = 10(y−x)   ẏ = x(ρ−z)−y   ż = xy−8z/3'],
+ ['Core','Layers',1,6,4,'Rotate the shells and inspect the spiral. This is a visual control surface for JARVIS.','Hologram · visual model']
+];
+const hues=['#64e7ff','#b6a0ff','#ffb676','#59f2cc','#ff91ce','#81acff','#72e9ff'];
+function lorenz(rho,start=1,steps=4000){
+ let p=[start,1,1],out=[p];
+ const f=([x,y,z])=>[10*(y-x),x*(rho-z)-y,x*y-8*z/3];
+ const advance=(a,k)=>p.map((v,i)=>v+a[i]*k);
+ for(let i=0;i<steps;i++){
+  const a=f(p),b=f(advance(a,.005)),c=f(advance(b,.005)),d=f(advance(c,.01));
+  p=p.map((v,j)=>v+.01*(a[j]+2*b[j]+2*c[j]+d[j])/6);out.push(p);
+ }
+ return out;
+}
+let cached,paths;
+function tracks(rho){
+ if(cached!==rho){paths=[lorenz(rho),lorenz(rho,1.001)];cached=rho}
+ return paths;
+}
+function metric(id,n,t){
+ if(id===5){let [a,b]=tracks(n),i=Math.floor(t*100)%4001;return 't = '+(i/100).toFixed(2)+'    Δ = '+Math.hypot(...a[i].map((v,j)=>v-b[i][j])).toPrecision(3)}
+ return [(n-1)+' internal nodes','E / E₁ = '+n*n,(2.95325*n).toFixed(2)+' km horizon radius','Minimum radius  '+n,(n%2?'1 boundary component':'2 boundary components'),'',n+' shells'][id];
+}
+function project(yaw,pitch,orthographic=false){
+ let c=cos(yaw),s=sin(yaw),a=cos(pitch),b=sin(pitch);
+ return (x,y,z)=>{let d=z*c-x*s,h=d*a+y*b,k=orthographic?1:4.7/(4.7-h);return [(x*c+z*s)*k,(y*a-d*b)*k,h]};
+}
+function model(ctx,id,n,t,x,y,r,yaw,pitch,mini=false){
+ const C=hues[id],P=project(yaw,pitch),N=mini?48:116;
+ ctx.save();ctx.translate(x,y);ctx.globalCompositeOperation='lighter';
+ function line(fn,color=C,alpha=.4,width=1,count=N){
+  ctx.beginPath();ctx.strokeStyle=color;ctx.globalAlpha=alpha;ctx.lineWidth=width;
+  for(let i=0;i<=count;i++){let [u,v]=P(...fn(i/count));ctx.lineTo(u*r,v*r)}ctx.stroke()
+ }
+ function dot(p,size,alpha=1,color=C){
+  let [u,v]=P(...p);ctx.fillStyle=color;ctx.globalAlpha=alpha;ctx.fillRect(u*r,v*r,size,size)
+ }
+ function glow(radius,color,alpha){
+  const g=ctx.createRadialGradient(0,0,0,0,0,r*radius);g.addColorStop(0,color);g.addColorStop(1,color+'00');
+  ctx.fillStyle=g;ctx.globalAlpha=alpha;ctx.fillRect(-r*radius,-r*radius,2*r*radius,2*r*radius)
+ }
+ glow(1.4,C,.09);
+ if(id===0||id===1){
+  for(let i=-12;i<=12;i++){
+   const a=i/12;
+   line(u=>{let f=sin(n*PI*u);return [2.4*u-1.2,id===0?.63*f*cos(n*t*1.6+a*.75):.4-.88*f*f,a*.54]},i>0?C:'#739aff',i===0?.95:.25,i===0?2:1)
+  }
+  line(u=>[2.4*u-1.2,id===1?.4:0,0],'#ffffff',.45);
+  for(let j=0;j<=n;j++)dot([2.4*j/n-1.2,id===1?.4:0,0],4)
+ }else if(id===2){
+  let h=.055+n*.013;
+  for(let i=0;i<42;i++){
+   let d=h+.05+1.07*(i/42)**1.55;
+   line(u=>[d*cos(tau*u),.025*sin(6*tau*u+t+i*.32),d*sin(tau*u)],i<6?'#fff4cb':'#ff853e',.46-i*.009)
+  }
+  for(let i=0;i<700;i++){let a=i*9.34+t*(1+i%7*.25),d=h+.09+((i*37)%151)/142;dot([d*cos(a),.04*cos(3*a),d*sin(a)],1.4,.6)}
+  ctx.globalCompositeOperation='source-over';ctx.globalAlpha=1;ctx.fillStyle='#03030b';ctx.beginPath();ctx.arc(0,0,r*h,0,tau);ctx.fill();ctx.strokeStyle='#fff2c4';ctx.lineWidth=2;ctx.shadowColor=C;ctx.shadowBlur=12;ctx.stroke()
+ }else if(id===3){
+  let b=n/10,L=Math.acosh(1.22/b);
+  function surface(u,v){let d=b*Math.cosh(v);return [d*cos(u),b*v,d*sin(u)]}
+  for(let i=-16;i<=16;i++)line(u=>surface(tau*u,L*i/16),i<0?C:'#608aff',.35);
+  for(let i=0;i<36;i++)line(u=>surface(i*tau/36,(u*2-1)*L),C,.24,1,40)
+ }else if(id===4){
+  for(let j=-15;j<=15;j++)line(u=>{let v=j*.022,d=.84+v*cos(n*PI*u);return [d*cos(tau*u),v*sin(n*PI*u),d*sin(tau*u)]},j<0?C:'#9574ff',Math.abs(j)===15?.95:.33);
+ }else if(id===5){
+  tracks(n).forEach((path,k)=>{
+   let end=Math.floor(t*100)%path.length;
+   let point=i=>[path[i][0]/22,(26-path[i][2])/22,path[i][1]/26];
+   let col=k?'#ff8bb2':C;
+   line(u=>point(Math.floor(u*4000)),col,.18,1,mini?650:2400);
+   let count=Math.min(820,end);
+   line(u=>point(end-count+Math.floor(u*count)),col,.87,1.35,count||1);dot(point(end),5,1,col);
+  })
+ }else{
+  for(let j=0;j<n;j++){
+   let R=1-j*.135,S=project(t*(.13+j*.034)*(j%2?1:-1),.36*j,true),col=j%2?'#966bff':C;
+   let sphere=(a,b)=>S(R*cos(a)*cos(b),R*sin(b),R*sin(a)*cos(b));
+   for(let i=-6;i<=6;i++)line(u=>sphere(u*tau,i*.225),col,i===0?.58:.16);
+   for(let i=0;i<12;i++)line(u=>sphere(i*tau/12,(u-.5)*PI),col,.17,1,38)
+  }
+  for(let i=0;i<3;i++)line(u=>[1.14*cos(u*tau),.24*sin(u*tau+i*2+t*.24),1.14*sin(u*tau)],i===1?'#b192ff':C,.75,1.3);
+  line(u=>[.35*sin(10*PI*u+t)*sin(PI*u),.75*(u-.5),.35*cos(10*PI*u+t)*sin(PI*u)],'#ffffff',.8,1.4,160);
+  for(let i=0;i<520;i++){let d=.7+.62*(i%41)/41,a=t*(.09+i%6*.12)+i*7,b=i*3.1;dot([d*cos(a)*cos(b),d*sin(b),d*sin(a)*cos(b)],i%9?1:2,.68)}
+  glow(.56,'#415dff',.55);glow(.27,C,.93);glow(.13,'#ffffff',1)
+ }
+ ctx.restore();
+}
+function backdrop(c,w,h){
+ c.fillStyle='#040611';c.fillRect(0,0,w,h);
+ for(let [x,y,color] of [[.36,.47,'#251060'],[.64,.5,'#064057']]){
+  let g=c.createRadialGradient(w*x,h*y,0,w*x,h*y,h*.63);
+  g.addColorStop(0,color+'99');g.addColorStop(1,color+'00');c.fillStyle=g;c.fillRect(0,0,w,h)
+ }
+ let seed=572;const random=()=>((seed=seed*16807%2147483647)/2147483647);
+ for(let i=0;i<1600;i++){
+  let d=random()**6*1.6+.35;c.fillStyle=i%5?'#b7dcff':'#bca3ff';c.globalAlpha=random()*.6;
+  c.fillRect(w*random(),h*random(),d,d)
+ }
+ c.globalAlpha=1
+}
+function atlas(c,w,h,t,v){
+ const {yaw,pitch,scale,dx,dy,selected}=v;
+ let narrow=w<680, W=Math.min(w*.35,h*.6)*scale,H=Math.min(h*.28,w*.54)*scale,
+ X=w/2+dx,Y=h*.493+dy,size=Math.min(W,H)*.84,nodes=[];
+ const point=a=>[X+W*cos(a),Y+H*sin(a)*cos(pitch),sin(a)*sin(pitch)];
+ c.save();
+ for(let i=0;i<3;i++){
+  c.beginPath();c.ellipse(X,Y,W*(1+i*.04),H*cos(pitch)*(1+i*.04),0,0,tau);
+  c.strokeStyle=i?'#669aaa20':'#659dcc66';c.setLineDash(i?[2,8]:[]);c.stroke()
+ }
+ c.setLineDash([]);
+ for(let i=0;i<7;i++){
+  let [x,y,z]=i===6?[X,Y,0]:point(i*PI/3+yaw-PI/2);
+  let r=i===6?size*.392:size*(.235+.04*z);
+  const node={x,y,r,id:i};nodes.push(node);
+  model(c,i,labs[i][4],t,x,y,r,i===6?t*.09:.32+.24*sin(t*.22+i),i===2?.28:.5,true);
+  if(i===selected){c.strokeStyle=hues[i];c.beginPath();c.arc(x,y,1.47*r,0,tau);c.stroke()}
+  c.font=(narrow?'12':'14')+'px sans-serif';c.textAlign='center';c.fillStyle=i===selected?hues[i]:'#ebf1ff';
+  c.fillText(i===6?'J A R V I S':labs[i][0],x,y+r*1.45+15)
+ }
+ c.restore();return nodes
+}
+
+/** Pure landmark-to-motion controller. No camera, DOM, rendering or imports. */
+
+const PINCH_ON = 0.35;
+const PINCH_OFF = 0.50;
+const RATIO_ROUNDING_TOLERANCE = 1e-12;
+const MIN_HAND_SCALE = 0.015;
+const MAX_HAND_SCALE = 0.8;
+const MAX_CENTER_JUMP = 0.18;
+const MAX_GAP_MS = 250;
+const SMOOTHING_MS = 60;
+const ROTATION_DEAD_ZONE = 0.0004;
+const MAX_ROTATION_STEP = 0.06;
+const MIN_ZOOM_DISTANCE = 0.035;
+const ZOOM_LOG_DEAD_ZONE = 0.002;
+const MAX_ZOOM_LOG_STEP = Math.log(1.08);
+
+function neutral(mode = "idle", pinching = 0) {
+  return { mode, dx: 0, dy: 0, zoomFactor: 1, pinching };
+}
+
+function distance(left, right) {
+  return Math.hypot(left.x - right.x, left.y - right.y);
+}
+
+function distance3D(left, right) {
+  return Math.hypot(left.x - right.x, left.y - right.y, left.z - right.z);
+}
+
+function clamp(value, maximum) {
+  return Math.max(-maximum, Math.min(maximum, value));
+}
+
+function landmark(point) {
+  // MediaPipe-style z is signed relative depth, not a [0,1] screen position.
+  // Bound it separately; pixel coordinates and non-finite values are rejected.
+  return point !== null && typeof point === "object"
+    && typeof point.x === "number" && Number.isFinite(point.x) && point.x >= 0 && point.x <= 1
+    && typeof point.y === "number" && Number.isFinite(point.y) && point.y >= 0 && point.y <= 1
+    && typeof point.z === "number" && Number.isFinite(point.z) && Math.abs(point.z) <= 2;
+}
+
+function describe(hand) {
+  if (!Array.isArray(hand) || hand.length !== 21 || !hand.every(landmark)) return null;
+  // Array.every skips holes, so check the complete cardinality as well.
+  for (let index = 0; index < 21; index += 1) {
+    if (!landmark(hand[index])) return null;
+  }
+  const scale = distance3D(hand[0], hand[9]);
+  if (scale < MIN_HAND_SCALE || scale > MAX_HAND_SCALE) return null;
+  const ratio = distance3D(hand[4], hand[8]) / scale;
+  if (!Number.isFinite(ratio)) return null;
+  return { center: { x: (hand[4].x + hand[8].x) / 2, y: (hand[4].y + hand[8].y) / 2 }, ratio };
+}
+
+/**
+ * update(hands, timestampMs) consumes up to two arrays of 21 normalized {x,y,z}
+ * landmarks. One pinch rotates; two pinches zoom. Zoom >1 means zoom in.
+ * Deltas use screen-normalized coordinates; the view decides their signs.
+ * Invalid/lost input is neutral. A new interaction always begins at zero motion.
+ */
+class GestureController {
+  constructor() {
+    this.reset();
+  }
+
+  reset() {
+    this._tracks = [];
+    this._nextId = 1;
+    this._timestamp = null;
+    this._clearMotion();
+  }
+
+  _clearMotion() {
+    this._mode = "idle";
+    this._activeId = null;
+    this._rawCenter = null;
+    this._filteredCenter = null;
+    this._filteredLogDistance = null;
+  }
+
+  _associate(descriptions) {
+    let previous = this._tracks;
+    if (previous.length === 2 && descriptions.length === 2) {
+      const straight = distance(descriptions[0].center, previous[0].center)
+        + distance(descriptions[1].center, previous[1].center);
+      const swapped = distance(descriptions[0].center, previous[1].center)
+        + distance(descriptions[1].center, previous[0].center);
+      if (swapped < straight) previous = [previous[1], previous[0]];
+    }
+    let jumped = false;
+    const tracks = descriptions.map((description, index) => {
+      const old = previous[index];
+      const matched = old !== undefined && distance(description.center, old.center) <= MAX_CENTER_JUMP;
+      if (!matched) jumped = true;
+      const pinching = matched && old.pinching
+        ? description.ratio < PINCH_OFF - RATIO_ROUNDING_TOLERANCE
+        : description.ratio <= PINCH_ON + RATIO_ROUNDING_TOLERANCE;
+      return { center: description.center, pinching, id: matched ? old.id : this._nextId++ };
+    });
+    this._tracks = tracks;
+    if (jumped) this._clearMotion();
+    return tracks;
+  }
+
+  update(hands, timestampMs) {
+    if (!Array.isArray(hands) || hands.length > 2
+        || typeof timestampMs !== "number" || !Number.isFinite(timestampMs) || timestampMs < 0
+        || (this._timestamp !== null && timestampMs <= this._timestamp)) {
+      this.reset();
+      return neutral();
+    }
+    if (hands.length === 0) {
+      this.reset();
+      return neutral();
+    }
+    const descriptions = Array.from(hands, describe);
+    if (descriptions.some((description) => description === null)) {
+      this.reset();
+      return neutral();
+    }
+    const dt = this._timestamp === null ? 0 : timestampMs - this._timestamp;
+    if (dt > MAX_GAP_MS || hands.length !== this._tracks.length) this.reset();
+    this._timestamp = timestampMs;
+    const pinches = this._associate(descriptions).filter((track) => track.pinching);
+    const mode = pinches.length === 2 ? "zoom" : pinches.length === 1 ? "rotate" : "idle";
+    const result = neutral(mode, pinches.length);
+    const alpha = 1 - Math.exp(-dt / SMOOTHING_MS);
+
+    if (mode === "idle") {
+      this._clearMotion();
+      return result;
+    }
+    if (mode !== this._mode) {
+      this._clearMotion();
+      this._mode = mode;
+    }
+
+    if (mode === "rotate") {
+      const active = pinches[0];
+      const center = active.center;
+      if (this._activeId !== active.id || this._filteredCenter === null
+          || (this._rawCenter !== null && distance(center, this._rawCenter) > MAX_CENTER_JUMP)) {
+        this._activeId = active.id;
+        this._rawCenter = { ...center };
+        this._filteredCenter = { ...center };
+        return result;
+      }
+      const filtered = {
+        x: this._filteredCenter.x + alpha * (center.x - this._filteredCenter.x),
+        y: this._filteredCenter.y + alpha * (center.y - this._filteredCenter.y),
+      };
+      const dx = filtered.x - this._filteredCenter.x;
+      const dy = filtered.y - this._filteredCenter.y;
+      result.dx = Math.abs(dx) <= ROTATION_DEAD_ZONE ? 0 : clamp(dx, MAX_ROTATION_STEP);
+      result.dy = Math.abs(dy) <= ROTATION_DEAD_ZONE ? 0 : clamp(dy, MAX_ROTATION_STEP);
+      this._filteredCenter = filtered;
+      this._rawCenter = { ...center };
+      return result;
+    }
+
+    // Center distance is invariant when the detector reverses hand order.
+    const separation = distance(pinches[0].center, pinches[1].center);
+    if (separation < MIN_ZOOM_DISTANCE) {
+      this._filteredLogDistance = null;
+      return result;
+    }
+    const logDistance = Math.log(separation);
+    if (this._filteredLogDistance === null) {
+      this._filteredLogDistance = logDistance;
+      return result;
+    }
+    const filtered = this._filteredLogDistance + alpha * (logDistance - this._filteredLogDistance);
+    const movement = filtered - this._filteredLogDistance;
+    result.zoomFactor = Math.abs(movement) <= ZOOM_LOG_DEAD_ZONE
+      ? 1 : Math.exp(clamp(movement, MAX_ZOOM_LOG_STEP));
+    this._filteredLogDistance = filtered;
+    return result;
+  }
+}
+
+const gap2d=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+function pose(h){
+ if(h?.length!==21 || !h.every(p=>p&&Number.isFinite(p.x+p.y+p.z)))return 'idle';
+ const scale=gap2d(h[0],h[9]);
+ if(scale<.035)return 'idle';
+ const bits=[8,12,16,20].map(i=>Number(gap2d(h[i],h[0])>gap2d(h[i-2],h[0])*1.19)).join('');
+ if(bits==='0000')return h[4].y<h[3].y-.19*scale && h[4].y<h[5].y-.24*scale?'thumb':'fist';
+ return {'1111':'palm','1000':'point','1100':'two'}[bits]||'idle'
+}
+class Hands{
+ constructor(){this.pinch=new GestureController();this.last=-Infinity;this.reset()}
+ reset(){this.pinch.reset();this.kind='';this.fired=false;this.cursor=null;this.drag=false}
+ update(hands,t){
+  if(t-this.last>260||t<=this.last||!hands.length)this.reset();
+  this.last=t;
+  const g=this.pinch.update(hands,t),h=hands[0];
+  if(g.mode!=='idle'){
+   if(this.kind==='point'&&g.mode==='rotate'&&this.cursor)this.drag=true;
+   if(g.mode==='zoom')this.drag=false;
+   this.kind=g.mode;
+   return {...g,mode:this.drag?'drag':g.mode,cursor:this.cursor};
+  }
+  this.drag=false;
+  let kind=hands.length===1?pose(h):'idle';
+  if(kind!==this.kind){this.kind=kind;this.start=t;this.fired=false;this.base=h?.[9];this.cursor=null}
+  if(kind==='point'){
+   const x=1-h[8].x,y=h[8].y,p=this.cursor||{x,y};
+   this.cursor={x:p.x*.52+x*.48,y:p.y*.52+y*.48};
+   return {mode:'point',cursor:this.cursor}
+  }
+  if(!this.fired&&kind==='palm'&&t-this.start<480&&Math.abs(h[9].x-this.base.x)>.19&&Math.abs(h[9].y-this.base.y)<.14){
+   this.fired=true;return {mode:h[9].x<this.base.x?'right':'left'}
+  }
+  if(!this.fired&&kind!=='idle'&&t-this.start>=(kind==='palm'?510:420)){
+   this.fired=true;return {mode:kind}
+  }
+  return {mode:'idle'}
+ }
+}
+function camera(emit,feedback){
+ let worker,video,frame,waiting=false,old=-1,next=0,watch;
+ const recognizer=new Hands();
+ function stop(msg='Gestures off'){
+  cancelAnimationFrame(frame);clearTimeout(watch);worker?.terminate();worker=null;
+  video?.srcObject?.getTracks().forEach(t=>t.stop());video=null;feedback(msg,false);
+ }
+ async function step(now){
+  if(!worker)return;
+  frame=requestAnimationFrame(step);
+  if(waiting||now<next||!video||video.readyState<2||video.currentTime===old)return;
+  next=now+66;old=video.currentTime;waiting=true;
+  try{
+   const bitmap=await createImageBitmap(video);
+   if(!worker){bitmap.close();return}
+   worker.postMessage({type:'frame',timestamp:now,frame:bitmap},[bitmap])
+  }catch{stop('Camera frame unavailable')}
+ }
+ async function start(){
+  if(worker)return stop();
+  feedback('Loading hand tracker…',true);
+  try{
+   worker=new Worker('./hand_worker.js');
+   const current=worker;
+   watch=setTimeout(()=>stop('Tracker timed out. Run python jarvis.py hands.'),25000);
+   worker.onerror=()=>stop('Tracker unavailable. Run python jarvis.py hands.');
+   worker.onmessage=async({data})=>{
+    if(worker!==current)return;
+    if(data.type==='error')return stop('Run python jarvis.py hands to install hand tracking.');
+    if(data.type==='ready'){
+     clearTimeout(watch);
+     try{
+      feedback('Allow camera access',true);
+      const stream=await navigator.mediaDevices.getUserMedia({video:{width:640,height:480},audio:false});
+      if(worker!==current||document.hidden){stream.getTracks().forEach(t=>t.stop());return}
+      video=document.createElement('video');video.muted=true;video.playsInline=true;video.srcObject=stream;
+      stream.getVideoTracks()[0].onended=()=>stop('Camera disconnected');
+      await video.play();if(worker!==current)return;
+      feedback('Show your hand',true);frame=requestAnimationFrame(step)
+     }catch{if(worker===current)stop('Camera unavailable or permission denied')}
+    }
+    if(data.type==='result'){
+     waiting=false;
+     if(data.milliseconds>60)next=performance.now()+48;
+     const g=recognizer.update(data.landmarks,data.timestamp);
+     emit(g);if(g.mode!=='idle'||!data.landmarks.length)feedback(data.landmarks.length?g.mode:'Show your hand',true);
+    }
+   };
+   worker.postMessage({type:'init'})
+  }catch{stop('Camera needs the local lab server')}
+ }
+ return {start,stop}
+}
+
+const el=id=>document.getElementById(id),sky=el('sky'),ctx=sky.getContext('2d'),bg=document.createElement('canvas');
+const v={selected:-1},limit=(x,a,b)=>Math.max(a,Math.min(x,b));
+let w,h,dpr,time=0,last=0,paused=false,inside=false,nodes=[],n,dirty=true;
+function center(){
+ Object.assign(v,{yaw:inside?.2:0,pitch:inside?(v.selected===2?.32:.44):.18,dx:0,dy:0,scale:1});
+ dirty=true
+}
+function resize(){
+ w=innerWidth;h=innerHeight;dpr=Math.min(1.5,devicePixelRatio,1800/w);
+ sky.width=bg.width=w*dpr;sky.height=bg.height=h*dpr;
+ const b=bg.getContext('2d');b.scale(dpr,dpr);backdrop(b,w,h);ctx.setTransform(dpr,0,0,dpr,0,0);center()
+}
+function select(id,enter=false){
+ window.speechSynthesis?.cancel();
+ const leaving=inside;
+ v.selected=id;inside=enter&&id>=0;dirty=true;
+ if(inside||leaving||id===-1){time=0;center()}
+ const lab=labs[id],show=!!lab;
+ el('atlas').classList.toggle('inside',inside);
+ el('tray').hidden=!show;el('go').hidden=inside;
+ for(const key of ['parameter','variable','amount'])el(key).hidden=!inside;
+ el('atlasInfo').hidden=!inside;
+ el('universe').hidden=!show;
+ el('explain').hidden=!inside||!window.speechSynthesis;
+ if(!show)return;
+ el('tag').textContent=id===6?'JARVIS / CORE':'EXPLORER  0'+(id+1);
+ el('topic').textContent=lab[0];el('details').textContent=lab[5];el('formula').textContent=lab[6];
+ el('go').textContent='Explore '+lab[0]+'  ↗';
+ el('parameter').textContent=lab[1];n=lab[4];
+ Object.assign(el('variable'),{min:lab[2],max:lab[3],value:n});el('amount').value=n
+}
+function draw(now){
+ requestAnimationFrame(draw);
+ if(document.hidden||el('atlas').hidden||now-last<32||(paused&&!dirty))return;
+ if(!paused)time+=Math.min(.065,(now-last)/1000);last=now;dirty=false;
+ ctx.drawImage(bg,0,0,w,h);
+ if(!inside)nodes=atlas(ctx,w,h,time,v);
+ else{
+  let small=w<900;
+  model(ctx,v.selected,n,time,w*(small?.5:.61)+v.dx,h*(small?.565:.47)+v.dy,Math.min(w*.31,h*(small?.178:.253))*v.scale,v.yaw,v.pitch);
+  el('reading').textContent=metric(v.selected,n,time)
+ }
+}
+function change(dir){select(v.selected<0?(dir>0?0:6):(v.selected+dir+7)%7,inside)}
+function zoom(f){v.scale=limit(v.scale*f,.42,2.8);dirty=true}
+function rotate(dx,dy){v.yaw+=dx;v.pitch=limit(v.pitch+dy,-1.24,1.24);dirty=true}
+function pick(x,y,enter=false){
+ if(inside)return;
+ const hit=nodes.find(p=>Math.hypot(p.x-x,p.y-y)<Math.max(24,p.r*1.54));
+ if(hit)select(hit.id,enter||hit.id===v.selected);
+}
+function play(){paused=!paused;dirty=true;el('pauseSky').textContent=paused?'Resume':'Pause'}
+let dragging=false, sending=false;
+const token=new URLSearchParams(location.hash.slice(1)).get('vision');
+if(token)history.replaceState(null,'',location.pathname);
+async function mirror({mode,dx,dy,zoomFactor}){
+ if(!token||!['rotate','zoom','drag','two','fist','palm'].includes(mode))return;
+ if(sending&&['rotate','zoom','drag'].includes(mode))return;
+ sending=true;
+ try{
+  const res=await fetch('/api/vision',{method:'POST',headers:{'Content-Type':'application/json','X-Vision':token},body:JSON.stringify({mode,dx,dy,zoomFactor})});
+  if(!res.ok)throw Error()
+ }catch{el('poseInfo').textContent='Desktop link unavailable'}finally{sending=false}
+}
+if(token)el('atlasHelp').querySelectorAll('p')[1].textContent='Palm interrupts JARVIS. Two fingers switch desktop and lab views. Fist pauses the core and lab. Pinch, drag and zoom also move the desktop core. Thumbs up opens only the selected experiment. Switching tabs stops the camera.';
+function gesture(g){
+ if(el('atlasHelp').open)return;
+ mirror(g);
+ const cursor=el('finger');
+ cursor.hidden=!g.cursor;
+ if(g.cursor)Object.assign(cursor.style,{left:g.cursor.x*w+'px',top:g.cursor.y*h+'px'});
+ if(g.mode==='drag'){
+  if(!dragging&&!inside)pick(g.cursor.x*w,g.cursor.y*h,true);
+  v.dx=limit(v.dx-g.dx*w,-w*.35,w*.35);v.dy=limit(v.dy+g.dy*h,-h*.32,h*.32);dirty=true;
+ }
+ dragging=g.mode==='drag';
+ switch(g.mode){
+  case 'rotate':rotate(-g.dx*5,g.dy*4);break;
+  case 'zoom':zoom(g.zoomFactor);break;
+  case 'palm':window.speechSynthesis?.cancel();break;
+  case 'fist':play();break;
+  case 'two':select(inside?-1:(v.selected<0?6:v.selected),!inside);break;
+  case 'thumb':if(!inside&&v.selected>=0)select(v.selected,true);break;
+  case 'left':case 'right':change(g.mode==='left'?-1:1);break
+ }
+}
+const cam=camera(gesture,(message,on)=>{
+ el('cam').textContent=on?'Gestures on':'Gestures off';el('cam').setAttribute('aria-pressed',String(on));
+ el('poseInfo').textContent=message;if(!on)el('finger').hidden=true
+});
+function stop(){cam.stop();window.speechSynthesis?.cancel()}
+function bench(){stop();el('atlas').hidden=true;el('atlasBack').hidden=false}
+window.addEventListener('workbench',bench);
+window.addEventListener('pagehide',stop);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()});
+window.addEventListener('resize',resize);
+el('atlasBack').onclick=()=>{el('atlas').hidden=false;el('atlasBack').hidden=true;resize()};
+el('toLab').onclick=bench;el('guide').onclick=()=>el('atlasHelp').showModal();el('guideClose').onclick=()=>el('atlasHelp').close();
+el('universe').onclick=()=>select(-1);el('prev').onclick=()=>change(-1);el('next').onclick=()=>change(1);
+el('cam').onclick=()=>{if(!el('cam').hidden)cam.start()};el('pauseSky').onclick=play;el('recenter').onclick=center;
+el('go').onclick=()=>select(v.selected,true);
+el('variable').oninput=e=>{n=+e.target.value;el('amount').value=n;time=0;dirty=true};
+el('present').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{el('poseInfo').textContent='Fullscreen unavailable'}};
+document.addEventListener('fullscreenchange',()=>el('present').textContent=document.fullscreenElement?'Exit full screen':'Full screen');
+el('picture').onclick=()=>{let a=document.createElement('a');a.href=sky.toDataURL();a.download='Jarvis-'+(labs[v.selected]?.[0]||'Universe')+'.png';a.click()};
+el('explain').onclick=()=>{speechSynthesis.cancel();speechSynthesis.speak(new SpeechSynthesisUtterance(labs[v.selected][5]))};
+const pointers=new Map(),span=()=>{let [a,b]=pointers.values();return Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))};
+let moved=false;
+sky.onpointerdown=e=>{sky.setPointerCapture(e.pointerId);pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});moved=pointers.size>1};
+sky.onpointermove=e=>{
+ let p=pointers.get(e.pointerId);if(!p)return;
+ const dx=e.clientX-p.x,dy=e.clientY-p.y;
+ if(!moved&&Math.hypot(dx,dy)<4)return;
+ moved=true;let old=pointers.size===2?span():0;p.x=e.clientX;p.y=e.clientY;
+ if(old)zoom(span()/old);else rotate(dx*.006,dy*.005)
+};
+sky.onpointerup=e=>{if(!moved)pick(e.clientX,e.clientY);pointers.delete(e.pointerId)};
+sky.onpointercancel=e=>pointers.delete(e.pointerId);
+sky.onwheel=e=>{e.preventDefault();zoom(Math.exp(-.001*e.deltaY))};
+window.addEventListener('keydown',e=>{
+ if(el('atlas').hidden||el('atlasHelp').open||e.target.tagName==='INPUT'||e.ctrlKey||e.metaKey||e.altKey)return;
+ const fn={g:el("cam").onclick,r:center,'+':()=>zoom(1.15),'=':()=>zoom(1.15),'-':()=>zoom(1/1.15),arrowleft:()=>change(-1),arrowright:()=>change(1),escape:()=>select(-1),enter:()=>select(v.selected,true)}[e.key.toLowerCase()];
+ if(fn&&!(e.key==='Enter'&&e.target.tagName==='BUTTON')){e.preventDefault();if(!e.repeat||e.key.toLowerCase()!=='g')fn()}
+});
+resize();select(-1);
+if(location.hash==='#phone'){
+ el('toLab').textContent='Close lab';el('toLab').onclick=()=>location.href='jarvis:close';
+ for(const id of ['cam','present','picture'])el(id).hidden=true;
+ el('atlasHelp').innerHTML='<h2>Explore by touch</h2>Tap a world twice to enter. Drag to rotate, pinch to zoom and move the slider to change the model. <button id="done">Close</button>';
+ el('done').onclick=()=>el('atlasHelp').close();
+}
+requestAnimationFrame(draw);
+
+</script></body></html>

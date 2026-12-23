@@ -32,7 +32,7 @@ class HttpAPIIntegration(unittest.TestCase):
         with urlopen(self.address+'/api/health',timeout=4) as response:
             self.assertTrue(json.loads(response.read())['ok'])
         with urlopen(self.address+'/',timeout=4) as response:
-            self.assertIn(b'MARK Science Lab',response.read())
+            self.assertIn(b'JARVIS Science Lab',response.read())
 
     def test_read_only_capability_catalog(self):
         with urlopen(self.address + '/api/mark/catalog', timeout=4) as response:

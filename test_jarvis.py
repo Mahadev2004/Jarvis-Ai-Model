@@ -60,3 +60,22 @@ class DesktopTests(unittest.TestCase):
                 with self.assertRaises(OSError):
                     jarvis.setup()
                 self.assertFalse(jarvis.LIVE.exists())
+
+    def test_default_live(self):
+        with patch("sys.argv", ["jarvis.py"]), patch.object(jarvis, "LIVE", Path.cwd()), \
+             patch.object(jarvis, "PYTHON", Path(jarvis.sys.executable)), \
+             patch("jarvis.subprocess.call", return_value=0) as call:
+            jarvis.main()
+            self.assertEqual(call.call_args.args[0][-1], str(jarvis.ROOT/"vision"/"run.py"))
+            self.assertEqual(call.call_args.kwargs["cwd"], Path.cwd())
+
+    def test_voice(self):
+        from vision.sakha import app_aliases, view_command
+        self.assertEqual(view_command("Hey Jervis, chehra dikhao."), "face")
+        self.assertEqual(view_command("Sakha, wave mode"), "wave")
+        self.assertIsNone(view_command("Explain wave mode"))
+        handler = app_aliases(lambda parameters: parameters["app_name"])
+        params = {"app_name":"Brave draws"}
+        self.assertEqual(handler(params), "brave")
+        self.assertEqual(params["app_name"], "Brave draws")
+        self.assertEqual(handler({"app_name":"Brave Beta"}), "Brave Beta")

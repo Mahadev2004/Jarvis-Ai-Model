@@ -6,6 +6,9 @@ snapshots and provides a safe command-intent adapter for future MARK integration
 from __future__ import annotations
 
 import argparse
+import secrets
+import math
+import os
 import json
 import mimetypes
 from pathlib import Path
@@ -22,13 +25,26 @@ from bridge_state import LabBridge, validate_intent, CONTROLS, GATES
 
 ROOT = Path(__file__).resolve().parent
 WEB = ROOT / "web"
-DB_PATH = ROOT / "data" / "experiments.sqlite3"
+DB_PATH = Path(os.getenv("JARVIS_LAB_DATA", ROOT / "data")) / "experiments.sqlite3"
 VERSION = "0.3.0"
 MAX_BODY = 256 * 1024
 MODULES = {"physics", "dna", "astronomy", "quantum"}
 
 
 COMMAND_BUS = LabBridge()
+VISION_KEY = None
+
+def gesture_message(data):
+    if not isinstance(data,dict) or data.get("mode") not in ("rotate","zoom","palm","two","drag","fist"):
+        raise ValueError("Unexpected gesture")
+    result={"mode":data["mode"]}
+    for key,low,high,default in (("dx",-.06,.06,0),("dy",-.06,.06,0),("zoomFactor",.9,1.1,1)):
+        value=data.get(key,default)
+        if type(value) not in (int,float) or not math.isfinite(value) or not low<=value<=high:
+            raise ValueError("Invalid gesture motion")
+        result[key]=value
+    return result
+
 
 
 def connect_db(db_path=DB_PATH):
@@ -212,12 +228,18 @@ class LabHandler(BaseHTTPRequestHandler):
             return
         # Only known static assets under web/ are served.
         target = (WEB / path.lstrip("/")).resolve() if path != "/" else WEB / "index.html"
-        if not target.is_relative_to(WEB.resolve()) or not target.is_file():
+        allowed = WEB.resolve()
+        if path.startswith("/vendor/"):
+            allowed = Path(os.getenv("JARVIS_HAND_ASSETS", ROOT.parent / "features/_virtual_lab_assets/vendor")).resolve()
+            target = (allowed / path[len("/vendor/"):]).resolve()
+        if not target.is_relative_to(allowed) or not target.is_file():
             self.send_error(404, "Not found")
             return
         content_type = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
-        if target.suffix == ".js":
+        if target.suffix in (".js", ".mjs"):
             content_type = "text/javascript"
+        if target.suffix == ".wasm":
+            content_type = "application/wasm"
         data = target.read_bytes()
         self.send_response(200)
         self.send_header("Content-Type", content_type + ("; charset=utf-8" if content_type.startswith("text/") else ""))
@@ -229,7 +251,7 @@ class LabHandler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urlsplit(self.path).path
-        allowed = {"/api/runs", "/api/mark/command", "/api/mark/dispatch",
+        allowed = {"/api/vision", "/api/runs", "/api/mark/command", "/api/mark/dispatch",
                    "/api/mark/execute", "/api/mark/state", "/api/mark/ack"}
         if path not in allowed:
             self.json_response(404, {"error": "Endpoint not found"})
@@ -237,6 +259,12 @@ class LabHandler(BaseHTTPRequestHandler):
         try:
             self.validate_origin()
             body = self.read_payload()
+            if path == "/api/vision":
+                if not VISION_KEY or self.headers.get("Origin")!="http://127.0.0.1:"+str(self.server.server_port) or self.headers.get("X-Vision")!=VISION_KEY:
+                    raise PermissionError("No active desktop link")
+                print("GESTURE "+json.dumps(gesture_message(body)),flush=True)
+                self.json_response(200,{"ok":True})
+                return
             if path == "/api/runs":
                 self.json_response(201, {"run": save_run(body)})
                 return
@@ -307,7 +335,13 @@ def main():
     arg_parser.add_argument("--port", type=int, default=8765)
     arg_parser.add_argument("--open-browser", action="store_true")
     arg_parser.add_argument("--allow-lan", action="store_true", help="Explicitly allow unauthenticated LAN clients (use on trusted networks only)")
+    arg_parser.add_argument("--vision",action="store_true")
     args = arg_parser.parse_args()
+    global VISION_KEY
+    if args.vision:
+        if args.host!="127.0.0.1":
+            arg_parser.error("Vision requires loopback")
+        VISION_KEY=secrets.token_urlsafe(24)
     if args.host not in {"localhost", "127.0.0.1", "::1"} and not args.allow_lan:
         arg_parser.error("Non-local bind needs --allow-lan. This development API has no authentication.")
     if args.port < 1 or args.port > 65535:
@@ -318,7 +352,7 @@ def main():
         url = f"http://127.0.0.1:{args.port}"
         print(f"\nMARK Science Lab v{VERSION}\nWeb: {url}\nStop: Ctrl+C\n")
         if args.open_browser:
-            webbrowser.open(url)
+            webbrowser.open(url+("/#vision="+VISION_KEY if VISION_KEY else ""))
         try:
             server.serve_forever()
         except KeyboardInterrupt:

@@ -318,6 +318,7 @@ async function reportLiveState(){
   if(!response.ok)throw Error('Could not register browser state');
 }
 async function applyIntent(intent){
+  window.dispatchEvent(new Event("workbench"));
   let extra='',details={};
   switch(intent.action){
     case 'select_module':setLab(intent.module);break;
@@ -460,6 +461,7 @@ viewport.addEventListener('wheel',event=>{
 },{passive:false});
 
 function animationLoop(timestamp){
+  if(!document.getElementById("atlas").hidden){lastFrame=0;requestAnimationFrame(animationLoop);return;}
   const dt=lastFrame?Math.min((timestamp-lastFrame)/1000,.05):0;
   lastFrame=timestamp;
   if(playing && dt>0){
@@ -484,3 +486,5 @@ function animationLoop(timestamp){
   requestAnimationFrame(animationLoop);
 }
 setLab('physics');setPlaying(true);checkServer();setInterval(pollExternalCommands,650);setInterval(()=>reportLiveState().catch(()=>{}),1000);requestAnimationFrame(animationLoop);
+
+import './atlas.js';

@@ -11,3 +11,9 @@ config/api_keys.json
 *.sqlite3
 *.pem
 .venv*/
+*.jks
+*.keystore
+*.apk.idsig
+config/certs/
+config/jarvis-companion.sha256
+config/jarvis-companion.new

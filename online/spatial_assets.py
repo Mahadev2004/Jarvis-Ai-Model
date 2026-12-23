@@ -7,15 +7,16 @@ import tarfile
 from urllib.request import urlopen
 
 
-def install(live):
+def install(live, hands_only=False):
     receipt = Path(__file__).parent / "notes/spatial-lab/DEPENDENCY_RECEIPT.json"
     cache = {}
     for record in json.loads(receipt.read_text(encoding="utf8")):
         name = record["path"]
-        if name.endswith(".txt"):
+        if name.endswith(".txt") or (hands_only and record["package"]=="three"):
             continue
         url = record["source"]
         if url not in cache:
+            cache.clear()
             with urlopen(url, timeout=120) as response:
                 cache[url] = response.read()
         data = cache[url]
@@ -25,7 +26,8 @@ def install(live):
                 data = tar.extractfile(entry).read()
         if hashlib.sha256(data).hexdigest() != record["sha256"]:
             raise ValueError("Unexpected asset bytes: " + name)
-        for folder in ("_virtual_lab_assets", "_spatial_engineer_assets"):
+        folders = ["_virtual_lab_assets"] if hands_only else ["_virtual_lab_assets","_spatial_engineer_assets"]
+        for folder in folders:
             target = live / "features" / folder / "vendor" / name
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)

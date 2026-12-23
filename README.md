@@ -1,22 +1,68 @@
+# JARVIS Link · desktop and Android review build
+
+One JARVIS session runs on your computer. The native companion in companion/ uses the same MARK dashboard and command queue. Android needs no Gemini key. The APK also contains the touch version of the Science Lab. This build supersedes the separate OpenUltron adapter. It keeps the instant phone actions idea and uses a small native client instead of a second AI or Accessibility Pilot.
+
+[Download JARVIS-Link.apk](https://github.com/Mahadev2004/Jarvis-Ai-Model/raw/refs/heads/main/companion/JARVIS-Link.apk) for Android 9 or newer. This review build has not been tested on a physical phone.
+
+APK SHA-256 `727f1a3fa21fd0eff5d7cb8dffb778ed5ae1121cf6f8fdf5db4f891ff355d576`
+
+## Pair once
+
+1. Use a private Wi-Fi network shared by the computer and phone. Extract this package into a new writable directory. Install Python 3.11–3.13. Start Start-JARVIS.cmd on Windows or Start-JARVIS.command on Mac. Allow time for first-run setup. Enter the Gemini key only on the computer. Earlier Live settings and feature code are reused if present. Run this version's launcher every time. The legacy console mode skips the Link integration.
+2. Open the control button → Pair phone. If Windows prompts for network access, use a trusted private network only. The dashboard uses HTTPS on TCP 8001. The existing HTTP port 8000 redirects. Do not forward either port to the Internet.
+3. Install the review APK on Android 9 or later. Open JARVIS Link → Scan laptop QR. Allow camera access and scan directly from inside the app. Confirm the computer address. The native app checks the certificate fingerprint from this QR. Do not share the code. The QR lasts ten minutes, can be used once, and is shared with the legacy browser login. Scanning in a regular camera/browser first consumes it. Only one native companion can be paired at a time.
+4. When Connected · Live appears, type “Open Calculator on my laptop” or tap Dictate, review the transcript, and send. The phone sends text to your desktop Gemini session. Dictation uses the phone's configured speech provider and requests offline recognition when available. Queued means accepted by the dashboard, not completed. Confirm the result in the reply or on the laptop. The app shows recent assistant replies, including other speech in the same session, for up to two minutes. It does not stream the laptop screen.
+5. To receive phone alerts on the laptop, open Phone settings in the app. Android notification access allows reading all notifications. This app uses only the package, notification flags and visibility. It forwards only the app category for the switches you enable. All are off initially. No sender, message, OTP or attachment is forwarded. No backfill. Repeated alerts from one app within four seconds are grouped. For minimized JARVIS, computer notification permissions and a working system tray are needed.
+6. To receive laptop requests on Android allow the app to display notifications. Keep the app open or opt into background polling under Phone settings with notification access granted. Ask JARVIS to check the phone battery, find the phone, request a timer, or open Clock, WhatsApp or Wi-Fi settings. Android shows a tap-to-open request for apps and timers. Find phone plays a brief ringtone subject to sound settings. The phone checks for requests every 3 seconds while visible or roughly 15 seconds with background mode enabled. Power saving and Android restrictions can delay or prevent delivery. Requests expire after 45 seconds and are not retried automatically.
+7. Disconnect Android on the laptop revokes the native link. Also use Unpair in the app to clear its local settings and revoke Android notification access in system settings if no longer wanted. Use the existing web dashboard's separate device controls for old browser sessions.
+
+## Limits and diagnostics
+
+- Keep the laptop awake, connected, and JARVIS Live running. The app requires a reachable private IPv4 address. Guest Wi-Fi isolation, VPN routing and firewalls can block access. A changed IP can require a new QR and a fresh dashboard certificate. Commands respect JARVIS input lock. OS lock screens and local approvals can still prevent execution. There is no unattended login or general remote desktop.
+- A disconnected command is never silently retried. Check the laptop before repeating a request. Alerts are best effort. If the listener is restricted on your Android build, phone command entry still works without notification access.
+- The laptop stores a hash of the pairing token in its private runtime config folder. The phone stores an encrypted token using Android Keystore. Native and browser pairing are distinct after login. This is a locally signed review APK. A build signed with another key will require uninstalling the previous test build and pairing again.
+- The desktop tests cover the link routes with FastAPI TestClient (requires fastapi and httpx). Run python -m unittest test_companion in an environment with these dependencies. The APK was compiled for target SDK 35, signature verified and aligned. Physical camera, background notification delivery, OS-specific approvals and a live Gemini session have not been exercised here.
+- To rebuild on Linux use companion/build.sh with JDK 17 or 21, Android platform 35 and Build Tools 35.0.0, Python 3, zip, curl and ANDROID_HOME set. This script is for test builds only. It uses an ephemeral review key by default. APK includes ZXing Core 3.5.3 and the Apache 2.0 licence. See companion/assets/NOTICE.txt.
+
+# JARVIS Universe · local review build
+
+**Start here.** Extract the ZIP into its own folder for a clean test. On Windows double-click Science-Lab.cmd. On macOS open Science-Lab.command or run `sh Science-Lab.command`. Python 3.11–3.13 is recommended. These launchers open a loopback server on port 8765 and need no model, subscription or Gemini key. Stop the server with Ctrl+C before opening another instance.
+
+- Select a world and press Explore or tap twice. Rotate by dragging, zoom with wheel or touch, and change the model parameter. Use the arrows, R, + and −. Save PNG exports the scene. Guide lists controls. Workbench opens the four earlier labs and their save history. The existing Gemini command bridge still targets those four modules.
+- Run Install-Gestures once with internet access to download the verified MediaPipe assets. Then use Gestures on the universe screen or press G and allow camera access. The camera is optional, runs in a local worker and stops when hidden. If loading fails, check the installer output. Mouse and touch remain available.
+- To link gestures to Live, launch Start-JARVIS, say “Jarvis, activate core”, then “Open science lab” or use the control menu. Enable gestures in that tab. Keep the tab visible. The desktop link is temporary and ends on refresh or when you stop the lab server. A standalone lab only controls itself.
+- Point with an index finger, then pinch to select and drag. A direct pinch rotates. Two pinches change zoom. Swipe with an open hand to change the selected experiment. Hold a palm to stop narration and linked Live speech, hold a fist to pause or resume, raise two fingers to switch views, or hold a thumb up to enter a selected experiment. The recogniser expects upright hands. It cannot approve external actions, move desktop files or control other apps.
+- The six explorers are teaching models. Strings uses classical standing waves. Quantum well uses a stationary infinite well. Only the horizon radius is quantitative in Black hole. Wormhole illustrates a geometric slice. Geometry draws twisted strips. Chaos integrates the Lorenz equations with RK4, step 0.01, over 40 model time units and then repeats. The dim trace shows the full trajectory. The central core is decorative.
+- The universe uses projected 3D curves and particles on Canvas. It caps drawing at roughly 30 FPS. The desktop core uses Qt. The Calystria site and Sagar Tamang’s ULTRON UI inspired the navigation and interaction design. No assets from those sites are bundled.
+- Validation from the root uses `python -m unittest test_jarvis test_console_lite`. In online/mark-science-lab use `python -m unittest discover -s tests` and `node --test tests/*.test.mjs`.
+
 # JARVIS · Sakha
 
 A desktop assistant with three separate launch paths. Your existing offline setup and a separate installation of MARK can coexist with Gemini Live.
 
-### Windows quick start
+This review ZIP runs Live and Lite by itself. For Classic, extract into a **copy** of your Jarvis-Ai-Model checkout next to the original main.py. Keep your own offline models, Python environment, skills and identity data in place. Back up local changes before replacing launcher files.
+
+### Windows and macOS quick start
 
 1. Install 64-bit Python 3.11, 3.12 or 3.13. Extract the project ZIP to a short, writable path or clone the repository.
-2. Double-click **Gemini-Live.cmd**. The first launch downloads the pinned MARK LVIII source, builds a private virtual environment, runs upstream setup including Playwright browsers, installs JARVIS features, and checks discovery. Later launches reuse that runtime.
+2. Double-click **Start-JARVIS.cmd** on Windows or **Start-JARVIS.command** on macOS. If the executable bit was lost on extraction, run `sh Start-JARVIS.command` in Terminal from this directory. On Mac, allow microphone access and grant Accessibility or Screen Recording only for the features you use. The first launch downloads the pinned MARK LVIII source, builds a private virtual environment, runs upstream setup including Playwright browsers, installs JARVIS features, and checks discovery. Later launches reuse that runtime.
 3. Choose Gemini in the setup window and enter a key from your own **unbilled** Google AI Studio project. Do not paste keys into code or chat. Check the microphone and output device and try “Calculate six times seven” and “Remember my progress. Next I need to test the mic.” Then ask “Kal kahan chhoda tha?”
 4. Set a dedicated folder in Workspace settings before asking for files, research exports or local project work. Start small. Optional connectors need their own accounts or software.
 
 Cloud mode sends audio, relevant context and tool results to Gemini. Free access depends on Google's quotas and availability. A key alone cannot prove billing is disabled. This launcher does not set up billing. Paid generation in the recovered Creative Studio and self-upgrade are off by default. No automatic switch from offline to cloud.
 
-### Launch options
+### Vision
 
-Double-click **Start-JARVIS.cmd** or use the commands below.
+Say “JARVIS, appear” or “Sakha, wave mode”. The upper-right button switches views, pairs a phone, attaches a file, accepts typed input, mutes or interrupts speech. Phone pairing needs the Live dashboard running. Use F8 for the full console and settings. The task indicator follows code jobs, active desktop tasks and workflow workers. An individual tool may finish before the next poll. The face uses the upstream mesh and speech timing with custom particle lighting. Keep the preview personal and noncommercial.
+
+Use the commands below from the project folder. On macOS substitute python3 for python.
 
 | Command | Purpose |
 | --- | --- |
+| python jarvis.py | Default Gemini Live launch. Existing provider preferences are preserved |
+| python jarvis.py menu | Choose a mode |
+| python jarvis.py console | Launch Live with the upstream console for troubleshooting |
+| python jarvis.py benchmark | After setup, measure the isolated renderer at 720p, without an API key |
 | python jarvis.py lite | Local lightweight console, no Gemini setup |
 | python jarvis.py offline | Original main.py using your current Python environment, models and dependencies |
 | python jarvis.py live | Install if absent and open Gemini Live |
@@ -28,7 +74,7 @@ Double-click **Start-JARVIS.cmd** or use the commands below.
 
 Use your original activated environment for Classic. The original main.py retains its network-dependent skills and speech output. No process in the Live launch path starts Classic or preloads its local Llama and Whisper models.
 
-The Live runtime lives at `%LOCALAPPDATA%\JarvisAbhay\87ae1c6c50\live`. Its sibling venv holds Python dependencies. Keep config, memory and credentials private. Setup preserves installed code and user settings on repeat runs. Changes to bundled features in a newer checkout are not automatically copied over an existing installation.
+The Live runtime lives at `%LOCALAPPDATA%\JarvisAbhay\87ae1c6c50\live`. On macOS the path is `~/JarvisAbhay/87ae1c6c50/live`. Its sibling venv holds Python dependencies. Keep config, memory and credentials private. Setup preserves installed code and user settings on repeat runs. Changes to bundled features in a newer checkout are not automatically copied over an existing installation.
 
 ### Built in versus optional
 
@@ -40,7 +86,9 @@ For future features, use the separate extensions folder. A trusted Python file d
 
 Gemini Live, the current Qt window and the action/extension framework come from [FatihMakes / MARK LVIII](https://github.com/FatihMakes/Mark-LVIII/tree/87ae1c6c50acbbee19020fe646b0f04512a70635), copyright 2026 FatihMakes, [CC BY-NC 4.0](online/MARK-LICENSE.txt). Personal, noncommercial use. The launcher downloads that version separately and modifies the staged prompt and settings hook. The recovered LVI packs were converted to native actions with shared settings, isolated installation, an explicit task checkpoint and a Science Lab adapter. The identical LVI licences are consolidated [here](online/notes/research-creator/LICENSE). The portable voice example and old launcher are reference sources only.
 
-No personal Mark clone, API key, or local account settings are imported. The original offline assistant predates the Live integration and has separate provenance. UI concepts are pending selection.
+No personal Mark clone, API key, or local account settings are imported. The original offline assistant predates the Live integration and has separate provenance. The Vision front end reuses the original JARVIS wake-word variants and adapts app aliases from skills/router.py. Classic retains its own router, face enrollment, background learner and model pipeline. Live does not share those private databases. WinGet actions remain Windows-specific. Optional connectors require separate accounts, permissions and setup.
+
+Vision only retains the current renderer, reuses a float buffer, pauses frame drawing while minimized and slows idle repaints. Live defaults numeric thread pools to one thread unless explicitly set in the parent environment. The benchmark measures two isolated draws repeatedly. Its resident memory includes the test process and excludes the running assistant. For a real comparison, check the entire process tree in Task Manager or Activity Monitor after launch, during voice playback and while minimized.
 
 ### JARVIS Lite
 
