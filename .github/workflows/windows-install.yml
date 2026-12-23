@@ -1,0 +1,79 @@
+name: Windows installation
+on:
+  push:
+    branches: [windows-install-check, main]
+    paths:
+      - '*.cmd'
+      - 'jarvis.py'
+      - 'test_*.py'
+      - 'vision/**'
+      - 'online/**'
+      - '.github/workflows/windows-install.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    env:
+      JARVIS_UNATTENDED: "1"
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          path: JARVIS review
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          architecture: x64
+      - name: Isolate the profile
+        shell: pwsh
+        run: |
+          "LOCALAPPDATA=$env:RUNNER_TEMP\Test Profile" >> $env:GITHUB_ENV
+          "PLAYWRIGHT_BROWSERS_PATH=$env:RUNNER_TEMP\Test Browsers" >> $env:GITHUB_ENV
+      - name: First install through the Windows launcher
+        working-directory: JARVIS review
+        shell: cmd
+        run: |
+          call Start-JARVIS.cmd setup
+          exit /b %errorlevel%
+      - name: Verify dependency health, browser engines and Qt first run
+        working-directory: JARVIS review
+        shell: pwsh
+        run: |
+          $py = python -c "import jarvis; print(jarvis.PYTHON)"
+          & $py -m pip check
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & $py -c "from playwright.sync_api import sync_playwright; p=sync_playwright().start(); [b.launch().close() for b in (p.chromium,p.firefox)]; p.stop()"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          .\Start-JARVIS.cmd check
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python vision/smoke.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          .\Start-JARVIS.cmd benchmark
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Confirm repair preserves user files
+        working-directory: JARVIS review
+        shell: pwsh
+        run: |
+          $live = python -c "import jarvis; print(jarvis.LIVE)"
+          $sentinel = Join-Path $live 'config/keep-on-repair.txt'
+          Set-Content $sentinel 'keep'
+          .\Start-JARVIS.cmd setup
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if ((Get-Content $sentinel) -ne 'keep') { throw 'Lost config during repair' }
+      - name: Test local entrypoints
+        working-directory: JARVIS review
+        run: |
+          python -m pip install numpy fastapi httpx
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -m unittest test_jarvis test_console_lite test_companion test_offline
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cd online/mark-science-lab
+          python -m unittest discover -s tests
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node --test tests/atlas.test.mjs tests/gemini_bridge.test.mjs tests/science.test.mjs

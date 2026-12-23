@@ -35,7 +35,8 @@ class DesktopTests(unittest.TestCase):
                 self.assertEqual(jarvis.main(), 0)
                 call.assert_called_with([jarvis.sys.executable, name], cwd=jarvis.ROOT)
 
-    def test_live_reuses_install(self):
+    @patch("jarvis.usable", return_value=True)
+    def test_live_reuses_install(self, usable):
         with patch("sys.argv", ["jarvis.py", "live"]), patch.object(jarvis,"LIVE", Path.cwd()), \
              patch.object(jarvis,"PYTHON", Path(jarvis.sys.executable)), \
              patch("jarvis.setup") as setup, patch("jarvis.subprocess.call",return_value=0):
@@ -61,7 +62,8 @@ class DesktopTests(unittest.TestCase):
                     jarvis.setup()
                 self.assertFalse(jarvis.LIVE.exists())
 
-    def test_default_live(self):
+    @patch("jarvis.usable", return_value=True)
+    def test_default_live(self, usable):
         with patch("sys.argv", ["jarvis.py"]), patch.object(jarvis, "LIVE", Path.cwd()), \
              patch.object(jarvis, "PYTHON", Path(jarvis.sys.executable)), \
              patch("jarvis.subprocess.call", return_value=0) as call:
@@ -79,3 +81,25 @@ class DesktopTests(unittest.TestCase):
         self.assertEqual(handler(params), "brave")
         self.assertEqual(params["app_name"], "Brave draws")
         self.assertEqual(handler({"app_name":"Brave Beta"}), "Brave Beta")
+
+    @patch("jarvis.time.sleep")
+    def test_recovers_truncated_download(self, sleep):
+        import io
+        import zipfile
+        data = io.BytesIO()
+        with zipfile.ZipFile(data, "w") as archive:
+            archive.writestr("ok", "complete")
+        data.seek(0)
+        with tempfile.TemporaryDirectory() as folder, patch(
+                "urllib.request.urlopen", side_effect=[io.BytesIO(b"broken"), data]):
+            jarvis.download(Path(folder))
+            self.assertEqual((Path(folder) / "ok").read_text(), "complete")
+            sleep.assert_called_once()
+
+    def test_incomplete_environment_repairs_before_launch(self):
+        with patch.object(jarvis, "LIVE", Path.cwd()), patch("sys.argv", ["jarvis.py"]), \
+             patch.object(jarvis, "PYTHON", Path(jarvis.sys.executable)), \
+             patch("jarvis.usable", return_value=False), patch("jarvis.setup") as setup, \
+             patch("jarvis.subprocess.call", return_value=0):
+            self.assertEqual(jarvis.main(), 0)
+            setup.assert_called_once()

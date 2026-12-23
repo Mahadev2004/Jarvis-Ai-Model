@@ -7,6 +7,9 @@ import subprocess
 import sys
 import tempfile
 import zipfile
+import time
+import urllib.request
+from http.client import IncompleteRead
 
 ROOT = Path(__file__).resolve().parent
 PACK = ROOT / "online"
@@ -62,31 +65,72 @@ def stage(source, target, *, downloaded=False):
     prompt.write_text(original + "\n\n" + (PACK / "persona.txt").read_text(encoding="utf8"), encoding="utf8")
 
 def install_dependencies(target):
-    subprocess.run([PYTHON, "-X", "utf8", "setup.py"], cwd=target, check=True)
+    env = dict(os.environ, PIP_DISABLE_PIP_VERSION_CHECK="1")
+    env.setdefault("PIP_DEFAULT_TIMEOUT", "60")
+    # Resolve the built-in features and upstream packages together.
+    args = [PYTHON, "-m", "pip", "install", "-r", "requirements.txt"]
+    for name in ("communications", "documents", "presentations", "research"):
+        args.extend(["-r", PACK / f"requirements-{name}.txt"])
+    if os.name == "nt":
+        # win10toast imports pkg_resources.
+        args.append("setuptools<81")
+    subprocess.run(args, cwd=target, env=env, check=True)
+    env.setdefault("PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT", "90000")
+    subprocess.run([PYTHON, "-X", "utf8", "setup.py"], cwd=target, env=env, check=True)
+    subprocess.run([PYTHON, "-m", "pip", "check"], cwd=target, env=env, check=True)
+    if os.name == "nt":
+        imports = ("import win32com.client, sounddevice, numpy, fastapi, pypdf, pptx, "
+                   "keyring, sympy, google.genai, google_auth_oauthlib, PyQt6.QtWidgets")
+        subprocess.run([PYTHON, "-X", "utf8", "-c", imports], cwd=target, env=env, check=True)
+
+
+def download(folder):
+    path = folder / "source.zip"
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(URL, timeout=120) as response, path.open("wb") as out:
+                shutil.copyfileobj(response, out)
+            with zipfile.ZipFile(path) as archive:
+                archive.extractall(folder)
+            return
+        except (OSError, IncompleteRead, zipfile.BadZipFile) as exc:
+            if attempt == 2 or getattr(exc, "code", None) in (401, 403, 404):
+                raise
+            print("Download interrupted. Retrying…", flush=True)
+            time.sleep(2 ** attempt)
+
+
+def usable(*modules):
+    if not PYTHON.is_file():
+        return False
+    try:
+        probe = "from importlib.util import find_spec; import sys; sys.exit(any(find_spec(m) is None for m in sys.argv[1:]))"
+        return subprocess.run([PYTHON, "-c", probe, *modules], stdout=subprocess.DEVNULL,
+                              stderr=subprocess.DEVNULL, timeout=15).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
 
 
 def setup():
-    import urllib.request
     import venv
 
-    if sys.version_info[:2] not in [(3,11),(3,12),(3,13)]:
-        raise SystemExit("Use Python 3.11, 3.12 or 3.13.")
+    if sys.version_info[:2] not in [(3,11),(3,12),(3,13)] or sys.maxsize < 2**32:
+        raise SystemExit("Use 64-bit Python 3.11, 3.12 or 3.13.")
     HOME.mkdir(parents=True, exist_ok=True)
-    if not PYTHON.exists():
+    if not usable("pip"):
+        # Keep the user's live/config, memory and extensions separate from the venv.
+        if ENV.exists():
+            ENV.rename(HOME / f"venv-backup-{time.time_ns()}")
         venv.EnvBuilder(with_pip=True).create(ENV)
     if LIVE.exists():
         print("Repairing dependencies without replacing your configuration.")
         install_dependencies(LIVE)
-        verify()
+        verify(LIVE)
         return
     with tempfile.TemporaryDirectory(dir=HOME) as tmp:
         folder = Path(tmp)
         print("Fetching FatihMakes/Mark-LVIII at", REV, flush=True)
-        with urllib.request.urlopen(URL, timeout=120) as response:
-            with (folder / "source.zip").open("wb") as archive:
-                shutil.copyfileobj(response, archive)
-        with zipfile.ZipFile(folder / "source.zip") as archive:
-            archive.extractall(folder)
+        download(folder)
         source = folder / ("Mark-LVIII-" + REV)
         target = folder / "assembled"
         stage(source, target, downloaded=True)
@@ -137,7 +181,8 @@ def main():
         return setup()
     if mode in {"lite", "offline"}:
         return subprocess.call([sys.executable, "console_lite.py" if mode=="lite" else "main.py"], cwd=ROOT)
-    if mode in {"live", "console"} and (not LIVE.exists() or not PYTHON.exists()):
+    if mode in {"live", "console"} and (not LIVE.exists() or not usable(
+            "PyQt6", "sounddevice", "numpy", "fastapi", "playwright", "pypdf", "sympy", "keyring")):
         setup()
     if not LIVE.exists() or not PYTHON.exists():
         raise SystemExit("First run python jarvis.py setup")
@@ -161,5 +206,5 @@ def main():
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except (OSError, zipfile.BadZipFile, subprocess.CalledProcessError) as exc:
+    except (OSError, IncompleteRead, zipfile.BadZipFile, subprocess.CalledProcessError) as exc:
         raise SystemExit(f"JARVIS could not finish: {exc}. Check the messages above. For Live setup, retry python jarvis.py setup. Lite remains available.")
