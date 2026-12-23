@@ -55,6 +55,16 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           .\Start-JARVIS.cmd benchmark
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Confirm repair preserves user files
+        working-directory: JARVIS review
+        shell: pwsh
+        run: |
+          $live = python -c "import jarvis; print(jarvis.LIVE)"
+          $sentinel = Join-Path $live 'config/keep-on-repair.txt'
+          Set-Content $sentinel 'keep'
+          .\Start-JARVIS.cmd setup
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if ((Get-Content $sentinel) -ne 'keep') { throw 'Lost config during repair' }
       - name: Test local entrypoints
         working-directory: JARVIS review
         run: |

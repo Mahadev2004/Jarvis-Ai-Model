@@ -1,6 +1,5 @@
 """Verify the real Live import, setup screen and each renderer without an API call."""
 from pathlib import Path
-import os
 import subprocess
 import sys
 
