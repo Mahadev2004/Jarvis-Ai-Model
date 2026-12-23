@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en" data-local="no">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>JARVIS — Local assistant</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--mint:#95fbd9;--edge:#243331;--soft:#9aafae}
+body{margin:0;color:#eefbf8;background:#080e10;font:16px system-ui,sans-serif}
+header,footer,.row,form,.actions{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header,footer{padding:20px 4vw}
+header{border-bottom:1px solid var(--edge)}
+strong{letter-spacing:.25em;font-size:18px}
+small,footer,label{font:11px monospace;letter-spacing:.1em;color:var(--soft);text-transform:uppercase}
+svg{vertical-align:middle;color:var(--mint)}
+#mode{color:var(--mint)}
+main{display:grid;grid-template-columns:1.45fr 1fr;max-width:1550px;margin:auto;min-height:calc(100svh - 139px)}
+section{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:32px 5%;background:radial-gradient(ellipse at 50% 40%,#10333a88,transparent 65%),radial-gradient(#253c3b66 .7px,transparent .9px) 0 0/22px 22px}
+canvas{width:min(100%,48vh,440px);aspect-ratio:1}
+h1{font-size:clamp(30px,3.4vw,56px);letter-spacing:-.055em;margin:0;font-weight:500}
+p{color:var(--soft);line-height:1.6;margin:10px 0 22px}
+button,input{font:inherit;color:inherit}
+button{background:#132021;border:1px solid #2c4040;border-radius:12px;cursor:pointer;padding:12px 16px;font-size:14px}
+button:hover,button:focus-visible{border-color:var(--mint);color:var(--mint)}
+button:disabled{opacity:.5;cursor:wait}
+.actions{flex-wrap:wrap;justify-content:center;gap:8px}
+aside{border-left:1px solid var(--edge);padding:36px 3vw;display:flex;flex-direction:column;background:#0d1517}
+#log{flex:1 1 300px;overflow:auto;padding-right:6px}
+article{padding:20px 0;border-bottom:1px solid var(--edge);overflow-wrap:anywhere;white-space:pre-wrap;line-height:1.55}
+article small{display:block;margin-bottom:8px;color:var(--mint)}
+article.user small{color:#aebdfa}
+.quiet{background:none;border:0;padding:8px;color:var(--soft)}
+form{padding:8px;background:#121f22;border:1px solid #344948;border-radius:18px}
+input{background:none;border:0;min-width:0;flex:1;padding:10px;font-size:16px}
+#send{background:var(--mint);color:#08201e;font-size:21px;padding:7px 14px}
+#status{margin:18px 0 12px;color:var(--mint);letter-spacing:.04em}
+footer{border-top:1px solid var(--edge);flex-wrap:wrap}
+a{color:inherit;text-decoration:none}a:hover{color:var(--mint)}
+#timer{color:var(--mint);font:22px monospace;margin:10px 0}
+@media(max-width:780px){main{display:block}section{padding:14px 12px 25px}canvas{width:210px}aside{padding:18px;border:0;border-top:1px solid var(--edge)}#log{flex-basis:200px}button{padding:10px}header small,footer{font-size:10px}p{font-size:14px}strong{font-size:15px}}
+</style>
+<header><div class="row"><svg width="34" height="34" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="3"><path d="M4 15v6m7-13v20m7-26v32m7-24v16m7-11v6"/></svg><strong>JARVIS</strong></div><small id="mode">● Browser demo</small></header>
+<main>
+<section>
+<canvas width="850" height="850" aria-hidden="true"></canvas>
+<h1>What can I do for you?</h1>
+<p id="hint">Try a command. Everything runs in this tab.</p>
+<div class="actions">
+<button data-command="Start a 25 minute timer">◷ &nbsp; Focus timer</button>
+<button data-command="Calculate 18% of 2450">％ &nbsp; Calculate</button>
+<button data-command="What time is it?">◴ &nbsp; Local time</button>
+<button id="app" hidden data-command="Open Notepad">＋ &nbsp; Notepad</button>
+</div>
+<div id="timer" hidden><span></span> <button id="cancel">Cancel</button></div>
+</section>
+<aside>
+<div class="row"><label for="command">Session history</label><button class="quiet" id="clear">Clear ↺</button></div>
+<div id="log" role="log"></div>
+<small id="status" role="status">Ready for a command</small>
+<form><input id="command" aria-label="Command" placeholder="Type a command…" maxlength="1000" autocomplete="off" required>
+<button type="button" id="voice" hidden aria-label="Dictate for five seconds" title="Dictate for five seconds"><svg width="16" height="19" viewBox="0 0 16 20" stroke="currentColor" fill="none" stroke-width="1.6"><rect x="5" y="1" width="6" height="11" rx="3"/><path d="M1 8a7 7 0 0 0 14 0M8 15v4"/></svg></button>
+<button id="send" aria-label="Send">↑</button></form>
+</aside>
+</main>
+<footer><span>JARVIS / Lite &nbsp; · &nbsp; Session only</span><a href="https://github.com/Mahadev2004/Jarvis-Ai-Model">View source ↗</a></footer>
+<script>
+const $=s=>document.querySelector(s), local=document.documentElement.dataset.local==='yes';
+const input=$('#command'), log=$('#log'), statusLine=$('#status');
+const canvas=$('canvas'), ctx=canvas.getContext('2d');
+ctx.translate(425,425);
+function draw(){
+  ctx.clearRect(-425,-425,850,850);
+  ctx.globalCompositeOperation='lighter';
+  for(let k=0;k<120;k++){
+    const phase=k*Math.PI/60;
+    ctx.beginPath();
+    for(let i=0;i<=360;i++){
+      const angle=i*Math.PI/180;
+      const radius=242+62*Math.cos(phase+2*angle)+40*Math.sin(3*angle-phase)+24*Math.sin(phase*2+angle);
+      ctx.lineTo(radius*Math.cos(angle),radius*Math.sin(angle));
+    }
+    ctx.strokeStyle=k<58?'#51efbb57':'#457aff57';
+    ctx.lineWidth=1.4;
+    ctx.stroke();
+  }
+  for(let i=0;i<180;i++){
+    ctx.rotate(Math.PI/90);
+    ctx.fillStyle=i%15?'#75b4ac66':'#adfff4';
+    ctx.fillRect(382,0,i%15?4:14,1.7);
+  }
+}
+draw();
+const motion=matchMedia('(prefers-reduced-motion: reduce)').matches?null:
+  canvas.animate([{transform:'rotate(0)'},{transform:'rotate(360deg)'}],{duration:70000,iterations:Infinity});
+function add(text,user=false){
+  const item=document.createElement('article'), tag=document.createElement('small');
+  tag.textContent=(user?'You':'Jarvis')+'   /   '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+  if(user)item.className='user';
+  item.append(tag,document.createTextNode(text));log.append(item);log.scrollTop=log.scrollHeight;
+}
+if(local){
+  $('#mode').textContent='● Local console';
+  $('#hint').textContent='Type a command or use the mic to dictate.';
+  $('#voice').hidden=$('#app').hidden=false;
+}
+const help='Try “calculate 18% of 2450”, “timer 10 minutes” or “time”.'+
+ (local?' Open Notepad or Calculator, or type “ask” followed by a question for local AI.':' Voice, app control and model chat require the local Python console.');
+add(help);
+let interval=null;
+function stopTimer(){
+  clearInterval(interval);interval=null;$('#timer').hidden=true;
+}
+function timer(seconds){
+  if(interval!==null)return 'Cancel your current timer before starting another.';
+  if(seconds<1||seconds>86400)return 'Choose a duration between 1 second and 24 hours.';
+  const end=Date.now()+seconds*1000;
+  function tick(){
+    const left=Math.max(0,Math.ceil((end-Date.now())/1000));
+    $('#timer span').textContent=Math.floor(left/60)+':'+String(left%60).padStart(2,'0');
+    if(!left){stopTimer();add('Time’s up. Take a break.');}
+  }
+  $('#timer').hidden=false;interval=setInterval(tick,500);tick();
+  return 'Timer started. Keep this tab open.';
+}
+$('#cancel').onclick=()=>{stopTimer();add('Timer cancelled.');};
+async function backend(action,text){
+  const res=await fetch('/command',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,text})});
+  if(!res.ok)throw Error();
+  return res.json();
+}
+async function respond(raw){
+  const cmd=raw.replace(/^(?:hey )?jarvis[, ]+ */i,'').replace(/[?.!]$/,'').trim().toLowerCase();
+  if(/^(what time is it|time|local time|what is the time)$/.test(cmd))return new Date().toLocaleString();
+  const t=cmd.match(/^(?:start )?(?:a )?(?:timer (?:for )?)?(\d+) (seconds?|minutes?|mins?)(?: timer)?$/);
+  if(t)return timer(Number(t[1])*(t[2][0]==='s'?1:60));
+  const m=cmd.match(/^(?:calculate )?(-?\d+(?:\.\d+)?)\s*(% of|[+*/x-]|plus|minus|times|divided by)\s*(-?\d+(?:\.\d+)?)$/);
+  if(m){
+    const a=Number(m[1]),b=Number(m[3]);
+    const op=({'plus':'+','minus':'-','times':'*','x':'*','divided by':'/'})[m[2]]||m[2];
+    if(op==='/'&&b===0)return 'Cannot divide by zero.';
+    const value={'+':a+b,'-':a-b,'*':a*b,'/':a/b,'% of':a*b/100}[op];
+    return Number.isFinite(value)?String(Number(value.toPrecision(12))):'Number out of range.';
+  }
+  if(local&&/^open (notepad|calculator)$/.test(cmd))return backend('open',cmd.slice(5));
+  if(local&&cmd.startsWith('ask '))return backend('chat',raw.replace(/^(?:(?:hey )?jarvis[, ]+ *)?ask +/i,''));
+  return help;
+}
+let busy=false;
+async function run(raw,voice=false){
+  if(busy||(!voice&&!raw))return;
+  busy=true;
+  if(!voice){add(raw,true);input.value='';}
+  statusLine.textContent=voice?'Listening for 5 seconds, then transcribing…':'Working locally…';
+  document.querySelectorAll('button:not(#cancel)').forEach(b=>b.disabled=true);
+  if(motion)motion.playbackRate=6;
+  try{
+    if(voice){
+      const result=await backend('voice','');
+      if(!result||result.startsWith('Voice unavailable')||result.startsWith('Request timed out'))add(result||'No speech detected.');
+      else input.value=result;
+    }else add(await respond(raw));
+  }catch{add('Could not reach the local console. Restart console_lite.py.');}
+  finally{
+    busy=false;if(motion)motion.playbackRate=1;
+    document.querySelectorAll('button').forEach(b=>b.disabled=false);
+    statusLine.textContent=voice&&input.value?'Review your words before sending':'Ready for a command';
+    input.focus();
+  }
+}
+$('form').onsubmit=e=>{e.preventDefault();run(input.value.trim());};
+$('#voice').onclick=()=>{if(input.value.trim())statusLine.textContent='Send or clear your draft first';else run('',true);};
+$('#clear').onclick=()=>{log.replaceChildren();add(help);};
+document.querySelectorAll('[data-command]').forEach(b=>b.onclick=()=>run(b.dataset.command));
+</script>
+</html>
