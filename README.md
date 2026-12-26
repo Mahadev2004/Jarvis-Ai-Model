@@ -184,6 +184,21 @@ APK SHA-256 `727f1a3fa21fd0eff5d7cb8dffb778ed5ae1121cf6f8fdf5db4f891ff355d576`
 - The desktop tests cover the link routes with FastAPI TestClient (requires fastapi and httpx). Run python -m unittest test_companion in an environment with these dependencies. The APK was compiled for target SDK 35, signature verified and aligned. Physical camera, background notification delivery, OS-specific approvals and a live Gemini session have not been exercised here.
 - To rebuild on Linux use companion/build.sh with JDK 17 or 21, Android platform 35 and Build Tools 35.0.0, Python 3, zip, curl and ANDROID_HOME set. This script is for test builds only. It uses an ephemeral review key by default. APK includes ZXing Core 3.5.3 and the Apache 2.0 licence. See companion/assets/NOTICE.txt.
 
+## Hosted workspaces
+
+Use these opt-in shortcuts in Vision or Classic, or launch a site directly from the terminal. Each opens in your browser on demand. No second assistant, API key or background lab server is required.
+
+| Website | Voice examples | Terminal |
+| --- | --- | --- |
+| [Cosmos](https://jarvis-cosmos.clymber-lab.workers.dev/) | Open Cosmos · Open astronomy lab · Open black hole · Open quantum lab · Open waves lab | `python jarvis.py cosmos` |
+| [Genesis](https://jarvis-genesis.clymber-lab.workers.dev/) | Open Genesis · DNA lab kholo · Open experiment lab · Open chemistry lab · Open anatomy lab | `python jarvis.py genesis` |
+| [Forge](https://jarvis-forge.clymber-lab.workers.dev/) | Open Forge · Open maths lab · Open engineering lab · Open neural network lab · Open whiteboard | `python jarvis.py forge` |
+| [Nexus](https://jarvis-nexus.clymber-lab.workers.dev/) | Open Nexus · Open research papers · Open knowledge graph · Open lab archive | `python jarvis.py nexus` |
+
+The launcher sends a fixed site address and module fragment. Controls inside the page use touch or mouse. The sites require a connection to load and use your browser for calculations and rendering. They do not control the computer. Your notes stay in each browser profile and site. Use **Export JSON** in a lab, then **Import** in Nexus to copy measurements into the notebook. Paper searches send the submitted query to Crossref.
+
+For the original local gesture lab, use **Open science lab** in Vision or run `python jarvis.py lab`. Native app commands remain available.
+
 ## Science Lab
 
 **Start here.** Extract the ZIP into its own folder for a clean test. On Windows double-click Science-Lab.cmd. On macOS open Science-Lab.command or run `sh Science-Lab.command`. Python 3.11–3.13 is recommended. These launchers open a loopback server on port 8765 and need no model, subscription or Gemini key. Stop the server with Ctrl+C before opening another instance.

@@ -107,7 +107,9 @@ def main():
                 continue
             started = time.monotonic()
             try:
-                reply = router.handle(cmd, brain=chat)
+                from vision.lab_sites import destination, launch
+                target = destination(cmd)
+                reply = launch(target) if target else router.handle(cmd, brain=chat)
             except Exception as exc:
                 print("Command unavailable:", exc)
                 continue

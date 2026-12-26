@@ -1,6 +1,7 @@
 """Minimal front layer for the pinned Live window. All widget work stays on Qt."""
 import sys
 from sakha import view_command
+from lab_sites import launch
 import time
 from pathlib import Path
 from PyQt6.QtCore import pyqtSignal, Qt, QEvent, QTimer, QSettings, QRectF, QPointF
@@ -177,7 +178,9 @@ class Stage(QWidget):
     def log(self,msg):
         if msg.startswith("You:"):
             mode=view_command(msg[4:])
-            if mode=="lab":
+            if mode and mode.startswith("site/"):
+                self.notice(launch(mode[5:]))
+            elif mode=="lab":
                 if self.lab is None:
                     self.open_lab()
                 else:

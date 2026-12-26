@@ -5,6 +5,11 @@ Avoid importing the offline model, FaceDB, or camera on the Live path.
 import re
 from functools import wraps
 
+if __package__:
+    from .lab_sites import destination
+else:
+    from lab_sites import destination
+
 WAKE = {"jarvis", "sakha", "jervis", "darvis", "derrish", "douglas"}
 ALIASES = {"brave browser": "brave", "google chrome": "chrome",
            "you tube": "youtube", "yt": "youtube", "brave browse": "brave",
@@ -16,7 +21,10 @@ def view_command(text):
     while words and words[0] in WAKE | {"hey"}:
         words.pop(0)
     cmd = " ".join(words)
-    if cmd in ("open science lab", "open the science lab", "science lab kholo"):
+    target = destination(cmd)
+    if target:
+        return "site/" + target
+    if cmd in ("open offline science lab", "open science lab", "open the science lab", "science lab kholo"):
         return "lab"
     if cmd in ("activate core","core mode","holographic core","show the core"):
         return "orb"

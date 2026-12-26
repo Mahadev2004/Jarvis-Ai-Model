@@ -153,10 +153,14 @@ def extensions():
 
 
 def main():
+    from vision.lab_sites import SITES, launch
     parser = argparse.ArgumentParser()
     modes = ["lite", "offline", "setup", "live", "check", "spatial", "lab", "extensions"]
-    parser.add_argument("mode", nargs="?", choices=modes + ["menu", "console", "benchmark", "hands"], default="live")
+    parser.add_argument("mode", nargs="?", choices=modes + list(SITES) + ["menu", "console", "benchmark", "hands"], default="live")
     mode = parser.parse_args().mode
+    if mode in SITES:
+        print(launch(mode))
+        return 0
     if mode == "menu":
         print("JARVIS  /  Sakha\n1  Lite    2  Classic offline    3  Install Gemini Live\n4  Gemini Live    5  Check features    6  Install spatial assets    7  Science Lab    8  Extensions")
         selection = input("Choose 1–8 [4] ").strip() or "4"
