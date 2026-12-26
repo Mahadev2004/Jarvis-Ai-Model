@@ -195,7 +195,21 @@ Use these opt-in shortcuts in Vision or Classic, or launch a site directly from 
 | [Forge](https://jarvis-forge.clymber-lab.workers.dev/) | Open Forge · Open maths lab · Open engineering lab · Open neural network lab · Open whiteboard | `python jarvis.py forge` |
 | [Nexus](https://jarvis-nexus.clymber-lab.workers.dev/) | Open Nexus · Open research papers · Open knowledge graph · Open lab archive | `python jarvis.py nexus` |
 
-The launcher sends a fixed site address and module fragment. Controls inside the page use touch or mouse. The sites require a connection to load and use your browser for calculations and rendering. They do not control the computer. Your notes stay in each browser profile and site. Use **Export JSON** in a lab, then **Import** in Nexus to copy measurements into the notebook. Paper searches send the submitted query to Crossref.
+### First connected session
+
+1. Start JARVIS in Vision or run `python main.py --text` for a keyboard test. Keep that process open. A direct site visit or a one-shot `python jarvis.py cosmos` launch runs independently.
+2. Say **Jarvis, open astronomy lab**. If your browser requests access to the local network for the official lab, allow it for that origin to enable the link. Wait for **JARVIS connected**. The first connection can require a separate permission on each site.
+3. Try **Jarvis, set star mass to two**, **pause simulation**, **zoom in**, **resume simulation** or **save snapshot**. Classic voice mode requires the wake word for each command. The desktop routes a limited command vocabulary to the most recently focused linked lab. Read the result on screen.
+4. Try **Open physics lab** and **set gravity to 3.7**, **open neural network lab** and **train network**, or **open 3D heart** and **set separation to 0.5**. **Open Cosmos** starts the interactive universe. **Open wormhole lab**, **open quantum well** and **open chaos lab** select other models.
+5. **Open Nexus** in the same session to import new saved readings. The lab sends its mode, timestamp and displayed result only. The local session retains up to 100 summaries in memory. Imported copies remain in the Nexus notebook. Older results can also be imported via Export JSON. Reopen a lab through JARVIS after a refresh or restart. Opening the same lab again replaces its previous link.
+
+### Hands, voice and offline use
+
+Select **Hands** to enable local MediaPipe tracking. Pinch and drag horizontally to rotate, vertically to adjust the first slider, or use two pinches to zoom. Hold a fist to pause, a palm to resume, or two fingers up to advance. Pinch to choose a world or draw on Forge's whiteboard. Switching tabs stops tracking. First use downloads the model. The browser's **Speak** button uses one-shot browser speech recognition, which may send audio to the browser provider. Use **Controls** for typed commands.
+
+Only a local loopback port opens, on demand. Each site gets a different temporary token in a URL fragment, removed from the address bar on load. Do not share the launch URL. There is no command execution endpoint. If local connections are blocked, use standalone controls. App pages cache after first successful load in a supported browser. Camera files and 3D organs cache on first use. Cloud services, uncached files and browser speech may need internet.
+
+**Ask Nexus** searches local notes by terms and topic. Optional Gemini search uses an in-memory key supplied in Nexus. It sends the question and up to 24 passages directly to Google for embeddings and selected passages for generation. Provider quotas and charges may apply. The desktop Gemini key is never shared automatically.
 
 For the original local gesture lab, use **Open science lab** in Vision or run `python jarvis.py lab`. Native app commands remain available.
 

@@ -1,7 +1,7 @@
 """Minimal front layer for the pinned Live window. All widget work stays on Qt."""
 import sys
 from sakha import view_command
-from lab_sites import launch
+from lab_sites import launch, control
 import time
 from pathlib import Path
 from PyQt6.QtCore import pyqtSignal, Qt, QEvent, QTimer, QSettings, QRectF, QPointF
@@ -179,7 +179,7 @@ class Stage(QWidget):
         if msg.startswith("You:"):
             mode=view_command(msg[4:])
             if mode and mode.startswith("site/"):
-                self.notice(launch(mode[5:]))
+                self.notice(launch(mode[5:], connected=True))
             elif mode=="lab":
                 if self.lab is None:
                     self.open_lab()
@@ -187,6 +187,8 @@ class Stage(QWidget):
                     self.notice("Science Lab is running in your browser")
             elif mode:
                 self.choose(mode)
+            elif (status := control(msg[4:])):
+                self.notice(status)
         elif msg.startswith(("ERR:","SYS: I'm asleep","SYS: Interrupted")):
             self.notice(msg)
 

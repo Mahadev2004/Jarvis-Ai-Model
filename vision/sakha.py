@@ -17,7 +17,7 @@ ALIASES = {"brave browser": "brave", "google chrome": "chrome",
 
 
 def view_command(text):
-    words = re.findall(r"[a-z]+", text.lower())
+    words = re.findall(r"[a-z0-9]+", text.lower())
     while words and words[0] in WAKE | {"hey"}:
         words.pop(0)
     cmd = " ".join(words)
