@@ -32,9 +32,26 @@ def check():
             raise RuntimeError("Expected a clean profile with the first-run setup visible")
         if not stage.phone:
             raise RuntimeError("Phone integration did not initialise")
-        win._overlay.hide()
-        win._ready = True
-        stage.enter()
+        from unittest.mock import patch
+        from PyQt6.QtTest import QTest
+        from PyQt6.QtCore import Qt
+        def check_screen():
+            ui._app.processEvents()
+            assert win.centralWidget() is stage and stage.isVisible()
+            assert win.engine_widgets.isHidden()
+            assert not win._left_panel.isVisible() and not win._right_panel.isVisible()
+        def snapshot(name):
+            if os.getenv("JARVIS_UI_TEST_IMAGES"):
+                win.grab().save(str(Path(os.environ["JARVIS_UI_TEST_IMAGES"])/(name+".png")))
+        def complete_setup():
+            with patch("memory.config_manager.update_config"), patch("core.gemini.api_key"):
+                win._overlay.key.setText("test-only")
+                win._overlay.submit()
+            assert win._ready and win._overlay is None
+            check_screen()
+        check_screen()
+        snapshot("Setup")
+        complete_setup()
         if sys.platform == "win32":
             assert not stage.air.isHidden() and stage.air.proc is None
             stage.air.active = stage.air.practice = True
@@ -46,11 +63,57 @@ def check():
             ui._app.processEvents()
             if stage.grab().isNull() or stage.mode != mode:
                 raise RuntimeError(f"Could not render {mode}")
-        stage.toggle()
-        assert stage.isHidden()
-        stage.toggle()
-        assert not stage.isHidden()
-        print("First-run window, companion, wave, face, core and console OK", flush=True)
+            snapshot(mode)
+        stage.choose("face")
+        ui.show_content("NEWS", "Startup briefing")
+        QTest.qWait(1600)
+        check_screen()
+        assert stage.results.isVisible() and not win._content_panel.isVisible()
+        stage.results.click()
+        assert win._content_panel.isVisible()
+        stage.dismiss_result.click()
+        check_screen()
+        assert stage.mode=="face"
+        ui.prompt_reconfig()
+        check_screen()
+        assert win._overlay.isVisible()
+        complete_setup()
+        snapshot("Reconnected")
+        win._cam_stream_sig.emit(True)
+        assert stage.media.isVisible()
+        win._cam_stream_sig.emit(False)
+        assert stage.media.isHidden()
+        check_screen()
+        win.activateWindow()
+        QTest.qWait(150)
+        QTest.keyClick(win,Qt.Key.Key_F8)
+        ui._app.processEvents()
+        assert stage.settings_popup.isVisible()
+        snapshot("Settings")
+        stage.settings_popup.options["wave"].click()
+        assert stage.mode=="wave"
+        stage.settings_popup.options["face"].click()
+        stage.settings_popup.close()
+        win.resize(1024,710)
+        QTest.qWait(500)
+        check_screen()
+        assert stage.mode=="face"
+        ui.show_confirm("Test action","Test only")
+        check_screen()
+        assert win._confirm_overlay.isVisible()
+        ui.hide_confirm()
+        with patch.object(type(win),"_check_config",return_value=True):
+            reopened=type(win)("face.png")
+        reopened.show()
+        QTest.qWait(2200)
+        assert reopened._overlay is None and reopened.stage.mode=="face"
+        assert reopened.stage.isVisible() and reopened.engine_widgets.isHidden()
+        reopened._content_sig.emit("BACKGROUND TASK","Finished")
+        QTest.qWait(400)
+        assert reopened.stage.isVisible() and reopened.engine_widgets.isHidden()
+        reopened.hide()
+        stage.choose("wave")
+        print("JARVIS workspace, setup, camera, settings, briefing, reconfiguration and confirmation OK",flush=True)
         win.hide()
     main.main = exercise
     runpy.run_path(str(Path(__file__).with_name("run.py")), run_name="__main__")

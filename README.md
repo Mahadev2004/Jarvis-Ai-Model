@@ -149,7 +149,7 @@ If the Playwright download is blocked, Live can still open. Automated browsing n
 
 ### Vision
 
-Say “JARVIS, appear” or “Sakha, wave mode”. The upper-right button switches views, pairs a phone, attaches a file, accepts typed input, mutes or interrupts speech. Phone pairing needs the Live dashboard running. Use F8 for the full console and settings. The task indicator follows code jobs, active desktop tasks and workflow workers. An individual tool may finish before the next poll. The face uses the upstream mesh and speech timing with custom particle lighting. Keep the preview personal and noncommercial.
+Say “JARVIS, appear” or “Sakha, wave mode”. The upper-right button switches views, pairs a phone, attaches a file, accepts typed input, mutes or interrupts speech. Phone pairing needs the Live dashboard running. Press F8 for JARVIS settings and select Wave, Fragments or Core. Your selection survives restarts. Background briefings stay behind View result. Close the result to return to your selected view. The upstream console is available only through the explicit troubleshooting command below. The task indicator follows code jobs, active desktop tasks and workflow workers. An individual tool may finish before the next poll. The face uses the upstream mesh and speech timing with custom particle lighting. Keep the preview personal and noncommercial.
 
 Use the commands below from the project folder. On macOS substitute python3 for python.
 

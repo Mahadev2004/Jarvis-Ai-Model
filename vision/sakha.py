@@ -21,6 +21,10 @@ def view_command(text):
     while words and words[0] in WAKE | {"hey"}:
         words.pop(0)
     cmd = " ".join(words)
+    if cmd in ("open settings","settings kholo"):return "settings"
+    if cmd in ("open controls","open control panel"):return "controls"
+    if cmd in ("upload file","upload a file","attach a file"):return "attach"
+    if cmd in ("open text input","type a message","open chat"):return "write"
     target = destination(cmd)
     if target:
         return "site/" + target

@@ -1,11 +1,12 @@
-"""Minimal front layer for the pinned Live window. All widget work stays on Qt."""
+"""The JARVIS central widget. All widget work stays on the Qt thread."""
 import sys
 from sakha import view_command
 from air_button import AirButton
+from settings_sheet import SettingsSheet
 from lab_sites import launch, control
 import time
 from pathlib import Path
-from PyQt6.QtCore import pyqtSignal, Qt, QEvent, QTimer, QSettings, QRectF, QPointF
+from PyQt6.QtCore import pyqtSignal, Qt, QTimer, QSettings, QRectF, QPointF
 from PyQt6.QtGui import QPainter, QColor, QPen, QFont, QShortcut, QKeySequence
 from PyQt6.QtWidgets import (QWidget, QPushButton, QMenu, QDialog, QVBoxLayout,
                              QPlainTextEdit, QLabel, QHBoxLayout, QFileDialog)
@@ -57,18 +58,20 @@ class Stage(QWidget):
         self.notice("Android companion disconnected")
 
     def __init__(self, win):
-        super().__init__(win.centralWidget())
+        super().__init__()
         self.phone_tray=self.phone=None
         self.incoming.connect(self.phone_notice)
         self.win, self.hud = win, win.hud
         self.settings = QSettings("JarvisAbhay","Vision")
         self.mode = self.settings.value("mode","wave")
+        if self.mode not in ("face","wave","orb"):
+            self.mode="wave"
         self.wave, self.face = None, None
         self.orb = Core()
         self.lab = None
         self.anchor = None
         self.can_paint = getattr(self.hud, "_on_screen", None)
-        self.original = self.hud.hud_style
+        self.started = False
         self.t0 = time.monotonic()
         self.job = self.pending = self.note = ""
         self.until = 0
@@ -80,73 +83,116 @@ class Stage(QWidget):
         self.control = Controls(self)
         self.control.setFixedSize(44,44)
         self.control.setAccessibleName("JARVIS controls")
-        self.control.setToolTip("Controls · F8 opens the full console")
+        self.control.setToolTip("JARVIS controls · F8 for settings")
         self.control.clicked.connect(self.menu)
-        self.setGeometry(self.parent().rect())
-        self.parent().installEventFilter(self)
+        self.result = None
+        self.media = win._hud_cam_stack
+        self.settings_popup=SettingsSheet(self)
+        self.results = QPushButton("View result",self)
+        self.results.setFixedSize(134,36)
+        self.results.clicked.connect(self.open_result)
+        self.results.hide()
+        self.dismiss_result = QPushButton("Close",self)
+        self.dismiss_result.setFixedSize(84,36)
+        self.dismiss_result.clicked.connect(self.close_result)
+        self.dismiss_result.hide()
         self.frame = QTimer(self)
         self.frame.timeout.connect(self.tick)
         self.jobs = QTimer(self)
         self.jobs.timeout.connect(self.poll)
         self.jobs.start(1400)
         self.shortcut = QShortcut(QKeySequence("F8"),win)
-        self.shortcut.activated.connect(self.toggle)
+        self.shortcut.activated.connect(self.settings_menu)
         win._codejob_sig.connect(self.code_job)
         win._log_sig.connect(self.log)
         win._state_sig.connect(self.state)
-        for signal in ("_content_sig","_video_open_sig","_image_open_sig",
-                       "_quiz_sig","_review_sig","_reconfig_sig","_camera_sig"):
-            getattr(win,signal).connect(self.console)
-        win._cam_stream_sig.connect(lambda on: self.console() if on else None)
-        # Start only after first-run setup has left the screen.
-        self.hide()
-        self.start_when_ready()
 
-    def start_when_ready(self):
-        if self.win._ready:
-            self.enter()
-        else:
-            QTimer.singleShot(350,self.start_when_ready)
+    def mount(self):
+        for panel in (self.win._content_panel,self.win._quiz_panel,self.media):
+            panel.setParent(self)
+            panel.hide()
+        self.media.currentChanged.connect(self.media_changed)
+        self.win._quiz_hide_sig.connect(self.quiz_closed)
+        self.position_cards()
+        self.enter()
 
     def enter(self):
-        if not self.win._ready:
-            return
-        self.original = self.hud.hud_style
+        self.started = self.started or self.win._ready
         self.hud.hud_style = "face" if self.mode == "face" else "core"
         if self.can_paint:
             self.hud._on_screen = lambda: False
-        self.setGeometry(self.parent().rect())
         self.show()
-        self.raise_()
-        self.setFocus()
-        for name in ("_lock_screen","_confirm_overlay","_overlay","_remote_overlay"):
-            overlay = getattr(self.win,name,None)
-            if overlay is not None and overlay.isVisible():
-                overlay.raise_()
+        self.control.setEnabled(self.win._ready)
+        self.air.setEnabled(self.win._ready)
+        if self.win._ready:
+            self.setFocus()
         self.frame.start(48)
         self.poll()
 
-    def console(self,*args):
-        self.frame.stop()
-        if self.can_paint:
-            self.hud._on_screen = self.can_paint
-        self.hud.hud_style = self.original
-        self.hide()
-
-    def toggle(self):
-        if self.isHidden():
-            self.enter()
-        else:
-            self.console()
-
-    def eventFilter(self,obj,event):
-        if event.type()==QEvent.Type.Resize and obj is self.parent():
-            self.setGeometry(obj.rect())
-        return False
+    def position_cards(self):
+        w,h=self.width(),self.height()
+        self.settings_popup.position()
+        self.control.move(w-72,23)
+        self.air.move(w-126,23)
+        self.results.move((w-134)//2,h-70)
+        self.dismiss_result.move(w-118,84)
+        self.media.setGeometry(24,82,max(1,w-48),max(1,h-105))
+        for panel in (self.win._content_panel,self.win._quiz_panel):
+            panel.setGeometry(30,126,max(1,w-60),max(1,h-160))
+        card=self.win._overlay
+        if card is not None:
+            width=min(448,w-44)
+            height=max(340,card.sizeHint().height())
+            card.setGeometry((w-width)//2,(h-height)//2,width,height)
 
     def resizeEvent(self,event):
-        self.control.move(self.width()-72,23)
-        self.air.move(self.width()-126,23)
+        self.position_cards()
+
+    def media_changed(self,index):
+        if index:
+            self.close_result()
+        self.media.setVisible(index!=0)
+        if not index and self.result is not None and self.win._ready:
+            self.results.show()
+
+    def result_ready(self,panel):
+        if self.result is not None and self.result is not panel:
+            self.close_result()
+        self.result=panel
+        if self.win._ready and self.media.isHidden() and self.dismiss_result.isHidden():
+            self.results.setText("Open quiz" if panel is self.win._quiz_panel else "View result")
+            self.results.show()
+
+    def quiz_closed(self):
+        if self.result is self.win._quiz_panel:
+            self.close_result()
+            self.result=None
+            self.results.hide()
+
+    def open_result(self):
+        if self.result is None or not self.win._ready or self.win._lock_screen.isVisible():
+            return
+        self.results.hide()
+        self.result.show()
+        self.dismiss_result.show()
+
+    def close_result(self):
+        self.win._content_panel.hide()
+        self.win._quiz_panel.hide()
+        self.dismiss_result.hide()
+        self.results.hide()
+
+    def settings_menu(self):
+        if not self.win._ready or self.win._lock_screen.isVisible():
+            return
+        if self.settings_popup.isVisible():
+            self.settings_popup.hide()
+            return
+        self.win._close_popups()
+        self.settings_popup.refresh()
+        self.settings_popup.position()
+        self.settings_popup.show()
+        self.settings_popup.raise_()
 
     def tick(self):
         if self.win.isMinimized() or not self.isVisible():
@@ -173,6 +219,7 @@ class Stage(QWidget):
         if mode != "wave": self.wave = None
         self.mode=mode
         self.settings.setValue("mode",mode)
+        self.settings_popup.refresh()
         self.update()
 
     def notice(self,msg):
@@ -189,6 +236,14 @@ class Stage(QWidget):
             mode=view_command(msg[4:])
             if mode and mode.startswith("site/"):
                 self.notice(launch(mode[5:], connected=True))
+            elif mode=="settings":
+                self.settings_menu()
+            elif mode=="controls":
+                self.menu()
+            elif mode=="attach":
+                self.attach()
+            elif mode=="write":
+                self.compose()
             elif mode=="lab":
                 if self.lab is None:
                     self.open_lab()
@@ -229,6 +284,7 @@ class Stage(QWidget):
             self.pending += f"   +{len(active)-1}"
 
     def mousePressEvent(self,event):
+        self.settings_popup.hide()
         if self.mode=="orb": self.anchor=event.position()
 
     def mouseMoveEvent(self,event):
@@ -292,6 +348,9 @@ class Stage(QWidget):
                     self.orb.fixed=time.monotonic()-self.t0 if self.orb.fixed is None else None
 
     def menu(self):
+        if not self.win._ready or self.win._lock_screen.isVisible():
+            return
+        self.settings_popup.hide()
         m=QMenu(self)
         m.setStyleSheet(STYLE)
         def item(title,cb):
@@ -317,9 +376,12 @@ class Stage(QWidget):
             item("Phone battery",lambda:self.notice(self.phone.request({"action":"battery"})))
             item("Disconnect Android",self.disconnect_phone)
         m.addSeparator()
-        item("Full console   F8",self.console)
+        if self.result is not None:
+            item("Latest result",self.open_result)
+        item("Settings   F8",self.settings_menu)
         item("Close JARVIS",self.win.close)
         m.exec(self.control.mapToGlobal(self.control.rect().bottomRight()))
+        m.deleteLater()
 
     def clear(self):
         self.win._drop_zone.clear_file()

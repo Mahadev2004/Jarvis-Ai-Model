@@ -5,7 +5,9 @@ import sys
 if __name__ == "__main__":
     sys.path.insert(0, str(Path.cwd()))
     import main
-    from desktop import Stage
+    import ui
+    from workspace import build_window
+    ui.MainWindow=build_window(ui.MainWindow)
     from sakha import app_aliases
 
     # The loader reuses imported action modules. Keep its OS checks, approval
@@ -19,7 +21,7 @@ if __name__ == "__main__":
     class VisionUI(main.JarvisUI):
         def __init__(self,*args,**kwargs):
             super().__init__(*args,**kwargs)
-            self.vision=Stage(self._win)
+            self.vision=self._win.stage
             try:
                 from phone_link import install
                 self.vision.phone=install(main,self.vision.incoming.emit)
