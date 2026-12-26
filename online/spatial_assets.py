@@ -12,7 +12,7 @@ def install(live, hands_only=False):
     cache = {}
     for record in json.loads(receipt.read_text(encoding="utf8")):
         name = record["path"]
-        if name.endswith(".txt") or (hands_only and record["package"]=="three"):
+        if name.endswith(".txt") or (hands_only and record.get("package")=="three"):
             continue
         url = record["source"]
         if url not in cache:

@@ -1,12 +1,19 @@
 """Verify the real Live import, setup screen and each renderer without an API call."""
 from pathlib import Path
 import subprocess
+import os
 import sys
 
 
 def launch():
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
     import jarvis
+    if os.name == "nt" and os.getenv("GITHUB_ACTIONS") == "true":
+        from air_camera import PYTHON
+        camera = Path(__file__).with_name("air_camera.py")
+        subprocess.run([jarvis.PYTHON, "-I", "-X", "utf8", camera, "--prepare"], check=True, timeout=480)
+        subprocess.run([PYTHON, "-I", "-X", "utf8", camera, "--test"], check=True, timeout=120)
+        subprocess.run([sys.executable, "-m", "unittest", "test_air"], cwd=jarvis.ROOT, check=True)
     subprocess.run([jarvis.PYTHON, "-X", "utf8", __file__, "--inside"],
                    cwd=jarvis.LIVE, check=True, timeout=120)
 
@@ -28,6 +35,12 @@ def check():
         win._overlay.hide()
         win._ready = True
         stage.enter()
+        if sys.platform == "win32":
+            assert not stage.air.isHidden() and stage.air.proc is None
+            stage.air.active = stage.air.practice = True
+            stage.air.perform("screenshot")
+            assert stage.note == "Practice · screenshot"
+            stage.air.stop()
         for mode in ["wave", "face", "orb", "wave"]:
             stage.choose(mode)
             ui._app.processEvents()

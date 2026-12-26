@@ -11,6 +11,26 @@
 
 Live keeps its Python packages separate. You can leave MARK installed. No Git, manual pip commands or local AI model download is required for the default launch.
 
+## Desktop hand gestures on Windows
+
+Start Gemini Live and press the camera button beside the controls at the top right. A first click sets up an isolated MediaPipe environment using the internet. The button is amber while loading and green when active. Leave JARVIS running in the background to control other windows. Voice and camera are independent. No additional wake word is required for a swipe.
+
+To check recognition without triggering shortcuts, open the controls menu and choose **Practise hand gestures** while the camera is off. Amber during practice means actions are displayed only. Click once to stop practice, then click again to go live.
+
+Hold one hand steady for about a quarter second. Extend the fingers in order from the index finger, keeping the rest curled. The thumb is ignored. Swipe clearly in your intended direction within about half a second. Relax your hand or lower it briefly between commands.
+
+| Fingers | Left | Right | Up | Down |
+| --- | --- | --- | --- | --- |
+| 2 | Back | Forward | Scroll up | Scroll down |
+| 3 | Previous window | Next window | Full screenshot | Full screenshot |
+| 4 | Desktop left | Desktop right | Task View | Show or restore desktop |
+
+Back and Forward require an app with navigation history. Window switching uses Alt+Shift+Tab and Alt+Tab. Set up additional virtual desktops in Task View to use four-finger switching. Screenshots capture all attached displays as a PNG in **Pictures → JARVIS Screenshots**. Be mindful of private information and any cloud backups configured for your Pictures folder.
+
+Press the same camera button to stop or say **Jarvis, stop hand gestures** when voice is listening. The camera starts off each time you launch JARVIS. While enabled, anyone in view can trigger a recognised swipe, even with the mic muted. The camera worker runs locally and discards frames. It does not send camera images to Gemini. The browser labs' Hands feature and JARVIS visual questions can also need the camera. Turn off the desktop camera before using those features to avoid conflicting input. The gesture camera does not monitor other applications' camera usage.
+
+The [MediaPipe hand model](https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task) is verified against the existing receipt. If absent, it downloads on first use. See [MediaPipe licence](vision/MEDIAPIPE-LICENSE.txt).
+
 ## Why I built it
 
 I started JARVIS because I wanted to talk to my laptop in English or Hinglish, open an app, and get back to work. My first offline version loaded an 8B model just to hear “Jarvis, open Brave.” On a 16 GB laptop that left less room for the work I was actually doing.

@@ -1,0 +1,156 @@
+"""Desktop gesture toggle. Camera inference runs independently of Qt and voice."""
+from pathlib import Path
+import sys
+import threading
+from PyQt6.QtCore import QProcess, QStandardPaths, Qt, pyqtSignal
+from PyQt6.QtGui import QColor, QPainter, QPen
+from PyQt6.QtWidgets import QApplication, QPushButton
+from air_actions import shortcut, screenshot
+from air_camera import PYTHON, ENV
+from swipes import ACTIONS
+
+VALID={a for m in ACTIONS.values() for a in m.values()}
+WORKER=str(Path(__file__).with_name("air_camera.py"))
+
+
+class AirButton(QPushButton):
+    feedback=pyqtSignal(str)
+
+    def __init__(self,stage):
+        super().__init__(stage)
+        self.stage=stage
+        self.proc=None
+        self.active=self.busy=self.practice=self.saving=False
+        self.failure=""
+        self.setFixedSize(44,44)
+        self.setAccessibleName("Desktop hand gestures")
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.clicked.connect(self.toggle)
+        self.feedback.connect(stage.notice)
+        QApplication.instance().aboutToQuit.connect(self.stop)
+        self.refresh()
+
+    def refresh(self):
+        self.setToolTip(("Stop gesture camera" if self.active else
+                         "Cancel camera startup" if self.busy else "Start desktop hand gestures")+
+                        (" · Practice only" if self.practice else ""))
+        self.update()
+
+    def paintEvent(self,event):
+        p=QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        color=("#ffc878" if self.practice else "#61efc1") if self.active else ("#ffcb7d" if self.busy else "#aaa3cc")
+        p.setPen(QPen(QColor(color),1.4))
+        p.setBrush(QColor("#152e32" if self.active else "#181326" if self.underMouse() else "#0b0a10"))
+        p.drawEllipse(1,1,42,42)
+        p.drawRoundedRect(11,15,22,15,3,3)
+        p.drawEllipse(18,18,8,8)
+        p.drawLine(18,12,25,12)
+        if not (self.active or self.busy):
+            p.drawLine(12,32,31,12)
+        else:
+            p.setBrush(QColor(color))
+            p.drawEllipse(32,4,7,7)
+        p.end()
+
+    def toggle(self):
+        if self.busy or self.active:
+            self.stop()
+        else:
+            self.start()
+
+    def start(self,practice=False):
+        if self.proc is not None:
+            return
+        if sys.platform!="win32":
+            self.stage.notice("Desktop swipes require Windows")
+            return
+        self.practice=practice
+        self.busy=True
+        self.failure=""
+        self.refresh()
+        needs_setup=not (PYTHON.is_file() and (ENV/"ready").is_file())
+        self.spawn(needs_setup)
+
+    def spawn(self,setup):
+        proc=self.proc=QProcess(self)
+        self.stage.notice("Preparing gesture controls…" if setup else "Starting camera…")
+        proc.setStandardErrorFile(QProcess.nullDevice())
+        proc.readyReadStandardOutput.connect(lambda:self.read(proc))
+        proc.finished.connect(lambda code,status:self.finished(proc,setup,code))
+        proc.errorOccurred.connect(lambda err:self.finished(proc,setup,1)
+            if err==QProcess.ProcessError.FailedToStart else None)
+        proc.start(sys.executable if setup else str(PYTHON),
+                   ["-I","-X","utf8",WORKER]+(["--prepare"] if setup else ["--watch-parent"]))
+
+    def read(self,proc):
+        while self.proc is proc and proc.canReadLine():
+            line=bytes(proc.readLine()).decode("utf8","replace").strip()
+            if not line.startswith("AIR "):
+                continue
+            msg=line[4:]
+            if msg=="READY":
+                self.active=True
+                self.busy=False
+                self.refresh()
+                self.stage.notice("Practice · no shortcuts" if self.practice else "Hand gestures on · voice stays available")
+            elif msg.startswith("DO ") and self.active:
+                self.perform(msg[3:])
+            elif msg.startswith("ERROR "):
+                self.failure=msg[6:]
+            elif msg!="INSTALLED":
+                self.stage.notice(msg)
+
+    def perform(self,action):
+        if action not in VALID or not self.active:
+            return
+        if self.practice:
+            self.stage.notice("Practice · "+action)
+            return
+        if any(getattr(self.stage.win,n,None) is not None and getattr(self.stage.win,n).isVisible()
+               for n in ("_lock_screen","_confirm_overlay","_overlay","_remote_overlay")):
+            return
+        if action=="screenshot":
+            if self.saving:
+                return
+            self.saving=True
+            folder=QStandardPaths.writableLocation(QStandardPaths.StandardLocation.PicturesLocation)
+            def capture():
+                try:
+                    result="Saved · "+screenshot(folder).name
+                except Exception:
+                    result="Screenshot could not be saved"
+                finally:
+                    self.saving=False
+                self.feedback.emit(result)
+            threading.Thread(target=capture,daemon=True).start()
+            return
+        try:
+            import win32api
+            self.stage.notice(action.title() if shortcut(action,win32api) else "Release modifier keys")
+        except Exception:
+            self.stage.notice("Windows shortcut unavailable")
+
+    def finished(self,proc,setup,code):
+        if self.proc is not proc:
+            return
+        self.read(proc)
+        self.proc=None
+        proc.deleteLater()
+        if setup and code==0:
+            self.spawn(False)
+            return
+        self.active=self.busy=False
+        self.refresh()
+        self.stage.notice("Camera setup failed · check internet and retry" if setup else
+                          "Camera unavailable · check permissions or close other camera apps")
+
+    def stop(self):
+        proc,self.proc=self.proc,None
+        self.active=self.busy=self.practice=False
+        self.refresh()
+        if proc is not None:
+            proc.kill()
+            proc.waitForFinished(1000)
+            proc.deleteLater()
+            self.stage.notice("Gesture camera off")

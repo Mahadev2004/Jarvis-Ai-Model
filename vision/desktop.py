@@ -1,6 +1,7 @@
 """Minimal front layer for the pinned Live window. All widget work stays on Qt."""
 import sys
 from sakha import view_command
+from air_button import AirButton
 from lab_sites import launch, control
 import time
 from pathlib import Path
@@ -74,6 +75,8 @@ class Stage(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setStyleSheet(STYLE)
+        self.air = AirButton(self)
+        self.air.setVisible(sys.platform=="win32")
         self.control = Controls(self)
         self.control.setFixedSize(44,44)
         self.control.setAccessibleName("JARVIS controls")
@@ -143,6 +146,7 @@ class Stage(QWidget):
 
     def resizeEvent(self,event):
         self.control.move(self.width()-72,23)
+        self.air.move(self.width()-126,23)
 
     def tick(self):
         if self.win.isMinimized() or not self.isVisible():
@@ -177,6 +181,11 @@ class Stage(QWidget):
 
     def log(self,msg):
         if msg.startswith("You:"):
+            command=msg[4:].lower().strip(" .,!?" )
+            if command.removeprefix("jarvis, ").removeprefix("jarvis ") in (
+                    "stop hand gestures","turn off hand gestures","stop desktop gestures","turn off camera","close camera"):
+                self.air.stop()
+                return
             mode=view_command(msg[4:])
             if mode and mode.startswith("site/"):
                 self.notice(launch(mode[5:], connected=True))
@@ -289,6 +298,8 @@ class Stage(QWidget):
             m.addAction(title).triggered.connect(lambda checked=False:cb())
         item("Particle wave" if self.mode=="face" else "Humanoid",
              lambda:self.choose("wave" if self.mode=="face" else "face"))
+        if sys.platform=="win32" and not (self.air.active or self.air.busy):
+            item("Practise hand gestures",lambda:self.air.start(practice=True))
         item("Holographic core",lambda:self.choose("orb"))
         if self.mode=="orb":
             item("Particle wave",lambda:self.choose("wave"))
