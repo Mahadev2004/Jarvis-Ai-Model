@@ -115,8 +115,6 @@ def main():
                 continue
             print(f"Response time after transcription: {time.monotonic()-started:.2f}s")
             speak(reply)
-            for message in router.jobs.pop_done_messages():
-                speak(message)
     except KeyboardInterrupt:
         pass
     finally:

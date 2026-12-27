@@ -34,10 +34,11 @@ def destination(command):
     return site + ("#" + section if section else "")
 
 
+# control is re-exported for main.py and desktop.py.
 if __package__:
-    from .lab_bridge import pair, control
+    from .lab_bridge import pair, control  # noqa: F401
 else:
-    from lab_bridge import pair, control
+    from lab_bridge import pair, control  # noqa: F401
 
 
 def launch(target, *, connected=False):

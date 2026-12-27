@@ -1,8 +1,7 @@
-import json
 import math
 import unittest
 from bridge_state import LabBridge, validate_intent, validate_snapshot
-from mark_science_mcp import LocalLabClient, handle_message, TOOLS
+from mark_science_mcp import LocalLabClient, handle_message
 
 SNAP = {"module": "physics", "playing": True,
         "parameters": {"gravity": 9.81}, "metrics": {"energy": -4.2}}

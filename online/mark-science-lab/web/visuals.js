@@ -1,4 +1,4 @@
-import { TAU, deg, complement, cleanSequence, dnaMetrics, qubitProbabilities, blochVector } from './simulations.js';
+import { TAU, complement, cleanSequence, dnaMetrics, qubitProbabilities, blochVector } from './simulations.js';
 
 const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 
@@ -178,7 +178,6 @@ export function drawAstronomy(view,state,camera) {
   if(!state)return;
   const cx=w*.50,cy=h*.52,scale=Math.min(w*.235,h*.36)/1.54*camera.zoom;
   for(const r of [.387,.723,1,1.524]) drawOrbit(ctx,camera,cx,cy,scale,r);
-  const sun=state.bodies[0];
   for(const body of state.bodies) {
     if(body.trail.length>1) {
       const pts=body.trail.map(p=>project3(p,camera,cx,cy,scale)).map(p=>[p.x,p.y]);

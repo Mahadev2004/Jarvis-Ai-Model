@@ -22,7 +22,7 @@ let state = null, authoritative = null, pending = {}, sending = false, flushTime
 let serverOnline = false, stopped = false, toastTimer = null;
 let renderer, scene, camera, modelGroup, animationGroup, sceneObjects = {};
 let modelSignature = '', controlScene = '', phase = 0, simYears = 0, previousAngle = null;
-let lastRender = 0, lastMetrics = 0, frameMs = 33.3, lastGesture = 'idle';
+let lastRender = 0, lastMetrics = 0, frameMs = 33.3;
 let media = null, worker = null, workerLoaded = false, cameraStarting = false;
 let cameraGeneration = 0, rejectWorkerReady = null, inFlightFrame = false;
 let lastCameraFrame = -1, lastInference = 0, inferenceMs = 0, handsSeen = 0;
@@ -128,7 +128,7 @@ function buildControls() {
   const model=info[state.scene];
   const controls=$('parameter-controls');controls.replaceChildren();
   for(const spec of model.fields) {
-    const [key,label,min,max,step,unit]=spec;
+    const [key,label,min,max,step]=spec;
     const row=document.createElement('div');row.className='parameter';
     const labelEl=document.createElement('label');labelEl.htmlFor='param-'+key;labelEl.append(label);
     const output=document.createElement('output');output.id='value-'+key;labelEl.append(output);row.append(labelEl);
@@ -161,7 +161,7 @@ function syncUI() {
     buildControls();
   }
   if(state.scene==='tesseract' && previousAngle!==state.params.angle) {phase=0;previousAngle=state.params.angle;}
-  for(const [key,label,min,max,step,unit] of model.fields) {
+  for(const [key,,min,,,unit] of model.fields) {
     const input=$('param-'+key);if(document.activeElement!==input) input.value=state.params[key];
     $('value-'+key).textContent=parameterText(state.params[key],Array.isArray(min)?'':unit);
   }
@@ -361,7 +361,7 @@ function stopCamera(message) {
   media=null;$('camera-video').srcObject=null;
   rejectWorkerReady?.(new Error('Camera setup cancelled'));rejectWorkerReady=null;
   worker?.terminate();worker=null;workerLoaded=false;inFlightFrame=false;
-  handsSeen=0;lastGesture='idle';gestures.reset();lastCameraFrame=-1;lastInference=0;
+  handsSeen=0;gestures.reset();lastCameraFrame=-1;lastInference=0;
   const canvas=$('hand-overlay');canvas.getContext('2d').clearRect(0,0,canvas.width,canvas.height);
   cameraUI(message);
   if(serverOnline) api('heartbeat',{camera_active:false,tracking_active:false,hands:0}).catch(()=>{});
@@ -441,7 +441,7 @@ function applyHands(landmarks,timestamp) {
   handsSeen=Math.min(2,landmarks.length);cameraUI();
   const video=$('camera-video'),d=Math.max(video.videoWidth,video.videoHeight)||640;
   const corrected=landmarks.slice(0,2).map(hand=>hand.map(p=>({x:.5+(p.x-.5)*video.videoWidth/d,y:.5+(p.y-.5)*video.videoHeight/d,z:p.z*video.videoWidth/d})));
-  const action=gestures.update(corrected,timestamp);lastGesture=action.mode;
+  const action=gestures.update(corrected,timestamp);
   if(action.mode==='rotate' && state) update({view:{yaw:state.view.yaw-action.dx*5,pitch:THREE.MathUtils.clamp(state.view.pitch+action.dy*4,-1.4,1.4)}});
   if(action.mode==='zoom' && state)update({view:{zoom:THREE.MathUtils.clamp(state.view.zoom*action.zoomFactor,.6,2.5)}});
   $('gesture-status').textContent=action.mode==='rotate'?'PINCH · ROTATING':action.mode==='zoom'?'TWO PINCHES · ZOOMING':handsSeen?'Release to hold · Pinch to move':'Show a hand to begin';

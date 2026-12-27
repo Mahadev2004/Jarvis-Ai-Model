@@ -4,8 +4,6 @@ import tempfile
 import time
 from types import SimpleNamespace
 from pathlib import Path
-from unittest.mock import Mock
-from urllib.parse import parse_qs, urlsplit
 from fastapi.testclient import TestClient
 from fastapi import FastAPI
 from vision.phone_link import Link

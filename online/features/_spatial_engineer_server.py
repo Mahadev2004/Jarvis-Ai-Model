@@ -1,5 +1,5 @@
 from __future__ import annotations
-import json, mimetypes, secrets, threading, time
+import json, mimetypes, secrets, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs

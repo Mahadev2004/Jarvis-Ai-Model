@@ -4,10 +4,7 @@ import os
 import re
 import shutil
 import subprocess
-from dataclasses import dataclass, field
 from pathlib import Path
-from typing import List, Optional, Dict
-
 from functools import cached_property
 import sys
 import webbrowser
@@ -16,26 +13,9 @@ from decimal import Decimal
 
 
 # -----------------------------
-# Small async-ish message queue
-# -----------------------------
-@dataclass
-class JobQueue:
-    _done: List[str] = field(default_factory=list)
-
-    def add_done(self, msg: str):
-        if msg:
-            self._done.append(msg)
-
-    def pop_done_messages(self) -> List[str]:
-        msgs = self._done[:]
-        self._done.clear()
-        return msgs
-
-
-# -----------------------------
 # App Launcher helpers
 # -----------------------------
-ALIASES: Dict[str, str] = {
+ALIASES = {
     "brave browser": "brave",
     "google chrome": "chrome",
     "you tube": "youtube",
@@ -47,7 +27,7 @@ FILLER_WORDS = {
 }
 
 # If you want winget installs later:
-WINGET_IDS: Dict[str, str] = {
+WINGET_IDS = {
     "chrome": "Google.Chrome",
     "brave": "Brave.Brave",
     "firefox": "Mozilla.Firefox",
@@ -216,9 +196,7 @@ class IntentRouter:
     """
 
     def __init__(self):
-        self.jobs = JobQueue()
-
-        self._pending_install_app: Optional[str] = None
+        self._pending_install_app: str | None = None
 
     @cached_property
     def face_db(self):
@@ -269,8 +247,6 @@ class IntentRouter:
         if intent == "install_yes":
             app = self._pending_install_app
             self._pending_install_app = None
-            if not app:
-                return "ठीक है."
             if not _winget_ok():
                 return "Winget available nahi hai, main install nahi kar paunga."
             if _winget_install(app):
@@ -302,7 +278,7 @@ class IntentRouter:
                 return f"Face enroll ho gaya: {name}" if ok else "Face enroll nahi ho paya. Light/camera check karo."
 
             # recognize
-            if "recognize" in t or "do you recognize" in t or "detect" in t:
+            if "recognize" in t or "detect" in t:
                 match = self.face_db.recognize()
                 if not match:
                     return "Mujhe camera se clear face nahi mila."
@@ -343,9 +319,4 @@ class IntentRouter:
         # -------------------------
         # Default chat (LLM)
         # -------------------------
-        if hasattr(brain, "chat"):
-            return brain.chat(text)
-        if hasattr(brain, "respond"):
-            return brain.respond(text)
-
-        return "Sorry, brain module me chat/respond method nahi mili."
+        return brain.chat(text)

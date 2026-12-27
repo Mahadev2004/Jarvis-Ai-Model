@@ -1,1 +1,0 @@
-numpy\nsounddevice\nfaster-whisper\nedge-tts\nminiaudio\nrequests\n

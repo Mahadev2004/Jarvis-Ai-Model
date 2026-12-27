@@ -12,11 +12,7 @@ import json
 import os
 from pathlib import Path
 import re
-import shutil
 import subprocess
-import tempfile
-import threading
-import time
 import uuid
 from datetime import datetime, timezone
 from urllib.parse import urlparse
@@ -353,7 +349,7 @@ def _prepare(params):
         raise PublisherError("Existing origin is not a normal GitHub.com repository; automatic publishing will not replace it.")
     if origin_repo and origin_repo.casefold() != repo.casefold():
         raise PublisherError(f"Project origin already points to {origin_repo}; automatic publishing will not replace it with {repo}.")
-    exists, repo_meta = _repo_exists(gh, repo)
+    exists, _ = _repo_exists(gh, repo)
     if exists and not origin_repo:
         raise PublisherError("The target GitHub repository already exists but this project is not linked to it. Link/review it manually before automatic publishing.")
     entries, excluded, total, manifest_hash = _manifest(project)

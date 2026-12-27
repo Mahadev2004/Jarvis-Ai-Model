@@ -29,6 +29,20 @@ def tint(buf, light, colors, scratch):
         buf[:, :, channel] = scratch
 
 
+def spread_light(src, gap, out):
+    """Sum a plane with its four wrapped neighbours without np.roll's temporaries."""
+    np.copyto(out, src)
+    out[gap:] += src[:-gap]
+    out[:gap] += src[-gap:]
+    out[:-gap] += src[gap:]
+    out[-gap:] += src[:gap]
+    out[:, gap:] += src[:, :-gap]
+    out[:, :gap] += src[:, -gap:]
+    out[:, :-gap] += src[:, gap:]
+    out[:, -gap:] += src[:, :gap]
+    out *= .2
+
+
 class Wave:
     """Sample a moving ribbon in 3D. Project the folds onto an additive light buffer."""
     def __init__(self):
@@ -41,31 +55,38 @@ class Wave:
             np.float32([.004,.027,.18]), n, p=[.48,.35,.17])
         self.light = rng.uniform(.15,1,n).astype('f') * (1-self.u**6)**2
         self.scratch = np.empty((self.h,self.w),dtype="f")
+        self.blur = [np.empty_like(self.scratch) for _ in range(2)]
         self.spread = np.maximum(0,1-self.u*self.u)**.72
+        # Terms that never change between frames.
+        u,v = self.u,self.v
+        self.fold = 6*u + 3.45*v
+        self.u56,self.u10,self.v16 = 5.6*u,10*u,1.6*v
+        self.drift,self.ripple = .16*v,13*u-2.1*v
+        self.jitter = .03*self.noise
         self.colors = palette(self.w)
         self.image = QImage(self.w,self.h,QImage.Format.Format_RGB32)
         self.image.fill(0xff000000)
 
     def paint(self,p,w,h,t,amp,thinking=False):
-        u,v = self.u,self.v
         phase = t * (1.65 if thinking else .64)
         spread = self.spread
-        theta = 6*u + 3.45*v + phase
+        theta = self.fold + phase
         z = np.cos(theta)*spread
-        y = (.28*np.sin(5.6*u-phase) + .17*np.sin(10*u+.7*phase)
-             + .53*np.sin(theta)*np.cos(1.6*v+.2*phase) + .16*v
-             + .095*np.sin(13*u-2.1*v+phase) + self.noise)
-        x = ((u + .057*z + .03*self.noise)*.47+.5)*self.w
+        y = (.28*np.sin(self.u56-phase) + .17*np.sin(self.u10+.7*phase)
+             + .53*np.sin(theta)*np.cos(self.v16+.2*phase) + self.drift
+             + .095*np.sin(self.ripple+phase) + self.noise)
+        x = ((self.u + .057*z + self.jitter)*.47+.5)*self.w
         y = (.5+y*spread*(.34+.16*amp))*self.h
         xi = x.astype('i').clip(0,self.w-1)
         yi = y.astype('i').clip(0,self.h-1)
         energy = np.bincount(yi*self.w+xi, self.light*(1+.38*z),
                                minlength=self.w*self.h).reshape(self.h,self.w).astype('f')
         # Soft bloom around dense crests, sparse dust between them.
-        haze = energy
-        for gap in (1,2,4):
-            haze = (haze+np.roll(haze,gap,0)+np.roll(haze,-gap,0)+
-                    np.roll(haze,gap,1)+np.roll(haze,-gap,1))*.2
+        a,b = self.blur
+        spread_light(energy,1,a)
+        spread_light(a,2,b)
+        spread_light(b,4,a)
+        haze = a
         lum = (energy*179 + haze*142)*(1+amp*.58)
         tint(pixels(self.image),lum,self.colors,self.scratch)
         width = min(w*.92,h*2.05)

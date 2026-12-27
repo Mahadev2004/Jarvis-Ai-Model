@@ -214,9 +214,8 @@ class Stage(QWidget):
             self.hud.hud_style = "face" if mode == "face" else "core"
         if mode != "face":
             self.face = None
-        else:
+        if mode != "wave":
             self.wave = None
-        if mode != "wave": self.wave = None
         self.mode=mode
         self.settings.setValue("mode",mode)
         self.settings_popup.refresh()

@@ -1,6 +1,6 @@
-import { LABS, DEFAULTS, cloneDefaults, makePhysics, stepPhysics, physicsMetrics,
+import { LABS, cloneDefaults, makePhysics, stepPhysics, physicsMetrics,
   dnaMetrics, cleanSequence, makeAstronomy, stepAstronomy, astronomyMetrics,
-  makeQuantum, applyGate, qubitProbabilities, measureQubit, quantumMetrics, round } from './simulations.js';
+  makeQuantum, applyGate, measureQubit, quantumMetrics, round } from './simulations.js';
 import { fitCanvas, drawPhysics, drawDNA, drawAstronomy, drawQuantum, drawChart } from './visuals.js';
 
 const $ = selector => document.querySelector(selector);
@@ -25,11 +25,9 @@ const notes = {physics:'',dna:'',astronomy:'',quantum:''};
 let currentLab='physics',playing=true,lastFrame=0,physicsAccumulator=0,lastDiagnostics=0;
 let healthOK=false,toastTimer=null,externalCursor=0,externalPollInFlight=false;
 const clientId = `lab_${crypto.randomUUID().replaceAll('-','')}`;
-const moduleNode=$('#mainContent');
 const chartCanvas=$('#chartCanvas');
 const stageCanvas=$('#stageCanvas');
 
-const meta = LABS[currentLab];
 function formatTime(seconds) {
   const minutes=Math.floor(seconds/60),s=seconds%60;
   return `${String(minutes).padStart(2,'0')}:${s.toFixed(2).padStart(5,'0')}`;

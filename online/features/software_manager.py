@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import json
 import os
-from pathlib import Path
 import threading
 import time
 import uuid
@@ -299,7 +298,7 @@ def _status(job_id, *, verify):
 def _release_unknown(job_id):
     root = get_workspace_root()
     with rt.installation_lock():
-        record = rt.load_record(job_id, root)
+        rt.load_record(job_id, root)  # raises if the job is unknown
         old_guard = rt.guard()
         if not _guard_matches(old_guard, job_id, root):
             raise rt.SoftwareError("This job does not own an unresolved installation block.")

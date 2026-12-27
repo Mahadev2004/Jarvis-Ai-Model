@@ -1,10 +1,8 @@
 # brain/llm_offline.py
 from __future__ import annotations
-import json
-from typing import List, Dict, Any
 import os
 from pathlib import Path
-from config import LLM_MODEL_PATH  # tumhare config.py me defined
+from config import LLM_MODEL_PATH
 
 # Optional defaults; agar future me config me add karna ho to easy hai
 LLM_CTX = 4096
@@ -74,7 +72,7 @@ class BrainLLM:
 
     # ---------------- core chat ---------------- #
 
-    def chat(self, history: List[Dict[str, str]] | str) -> str:
+    def chat(self, history: list[dict[str, str]] | str) -> str:
         """
         :param history: list of {role: 'user'|'assistant'|'system', content: str}
         """
@@ -84,7 +82,7 @@ class BrainLLM:
             raise ValueError("A chat message is required")
 
         # System message ko ensure karo
-        messages: List[Dict[str, str]] = [{"role": "system", "content": self.system_prompt}]
+        messages = [{"role": "system", "content": self.system_prompt}]
         for m in history:
             role = m.get("role", "user")
             content = m.get("content", "")
@@ -95,7 +93,7 @@ class BrainLLM:
             messages.append({"role": role, "content": content})
 
         # llama_cpp chat completion
-        res: Dict[str, Any] = self.llm.create_chat_completion(
+        res = self.llm.create_chat_completion(
             messages=messages,
             max_tokens=LLM_MAX_TOKENS,
             temperature=0.7,
@@ -106,95 +104,3 @@ class BrainLLM:
             return res["choices"][0]["message"]["content"].strip()
         except Exception:
             return "Mujhe reply generate karte waqt ek internal error aa gaya."
-        
-        # ------------------ NEW: Intent classifier ------------------ #
-    def classify_intent(self, text: str, allowed_intents: list[str]) -> str:
-        """
-        LLaMA se poochta hai: user ne kya bola, aur in allowed_intents me se
-        kaunsa sabse sahi intent hai?
-
-        Expected output from model (strict JSON):
-        {"intent": "camera_check"}
-        """
-
-        if not text or not text.strip():
-            return "chat"
-
-        # Safety: agar model crash ho jaaye to fallback
-        try:
-            system_prompt = (
-                "You are an intent classifier for a voice assistant named Jarvis.\n"
-                "Your job is ONLY to choose the best intent from a fixed list.\n"
-                "You MUST respond in strict JSON, e.g.:\n"
-                '{"intent": "camera_check"}\n\n'
-                "Rules:\n"
-                " - Only choose from the allowed intents list.\n"
-                " - If you are not sure, use \"chat\".\n"
-                " - Do not add explanations.\n"
-            )
-
-            user_prompt = (
-                "User said (might be Hindi, English or Hinglish):\n"
-                f"\"{text}\"\n\n"
-                "Allowed intents:\n"
-                + ", ".join(f'"{i}"' for i in allowed_intents)
-                + "\n\n"
-                "Return JSON now."
-            )
-
-            res = self.llm.create_chat_completion(
-                messages=[
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_prompt},
-                ],
-                temperature=0.1,
-                max_tokens=64,
-            )
-
-            reply = res["choices"][0]["message"]["content"].strip()
-
-            # Kabhi kabhi model JSON ke bahar text de deta hai, to thoda clean karte hain
-            # Try to find the first '{' and last '}' and parse between them
-            if "{" in reply and "}" in reply:
-                start = reply.index("{")
-                end = reply.rindex("}") + 1
-                reply = reply[start:end]
-
-            data = json.loads(reply)
-            intent = str(data.get("intent", "")).strip()
-
-            if not intent or intent not in allowed_intents:
-                return "chat"
-
-            return intent
-
-        except Exception as e:
-            print("[BrainLLM.classify_intent] Error:", e)
-            return "chat"
-
-
-    # ---------------- learning hook ---------------- #
-
-    def learn_from_turn(self, user_text: str, reply: str) -> None:
-        """
-        Simple hook: future me isko smarter banaya ja sakta hai.
-
-        Abhi ke liye:
-        - conversation ko memory store me as-is save kar deta hai (optional).
-        """
-        if not user_text or not reply:
-            return
-
-        try:
-            from memory.memory_store import get_memory_store
-
-            store = get_memory_store()
-            combined = f"user: {user_text.strip()}\nassistant: {reply.strip()}"
-            store.add(
-                text=combined,
-                category="conversation",
-                source="auto",
-                tags=["turn_pair"],
-            )
-        except Exception as e:
-            print("[BrainLLM] learn_from_turn error:", e)

@@ -6,7 +6,6 @@ actual Canvas rendering is not verified by this test.
 from copy import deepcopy
 from http.server import ThreadingHTTPServer
 from threading import Event, Thread
-import tempfile
 import time
 import unittest
 from urllib.parse import urlencode

@@ -13,9 +13,7 @@ import json
 import mimetypes
 from pathlib import Path
 import sqlite3
-from collections import deque
 from contextlib import contextmanager
-from threading import Lock
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlsplit, parse_qs
 from datetime import datetime, timezone

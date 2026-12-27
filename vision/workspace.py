@@ -1,8 +1,7 @@
 """Main JARVIS window and first-run flow, built before the window is shown."""
 import sys
-from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (QFrame, QVBoxLayout, QHBoxLayout, QPushButton, QLabel,
-                             QLineEdit, QWidget, QComboBox)
+                             QLineEdit, QComboBox)
 from desktop import Stage
 
 

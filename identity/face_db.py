@@ -122,9 +122,3 @@ class FaceDB:
             return None
         finally:
             cap.release()
-
-    def has_name(self, name: str) -> bool:
-        return (name or "").strip().lower() in self._registry
-
-    def list_names(self) -> Tuple[str, ...]:
-        return tuple(sorted(self._registry.keys()))

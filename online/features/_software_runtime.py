@@ -20,7 +20,6 @@ import stat
 import subprocess
 import tempfile
 import threading
-import time
 import uuid
 
 from features._workspace import get_workspace_root
