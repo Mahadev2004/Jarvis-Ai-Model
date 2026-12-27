@@ -27,6 +27,8 @@ def view_command(text):
     if cmd in ("widget mode", "switch to widget mode", "show widget", "minimize jarvis",
                "minimise jarvis", "go to background", "go to the background"):
         return "widget"
+    if cmd in ("open projects", "open project workspace", "show my projects"):
+        return "projects"
     if cmd in ("open settings","settings kholo"):return "settings"
     if cmd in ("open controls","open control panel"):return "controls"
     if cmd in ("upload file","upload a file","attach a file"):return "attach"

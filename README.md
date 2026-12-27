@@ -288,3 +288,7 @@ I adapted the voice activity detector and Whisper settings from [FatihMakes’ p
 Gemini Live, the current Qt window and the action/extension framework come from [FatihMakes / MARK LVIII](https://github.com/FatihMakes/Mark-LVIII/tree/87ae1c6c50acbbee19020fe646b0f04512a70635), copyright 2026 FatihMakes, [CC BY-NC 4.0](online/MARK-LICENSE.txt). Personal, noncommercial use. The launcher downloads that version separately and modifies the staged prompt and settings hook. The recovered LVI packs were converted to native actions with shared settings, isolated installation, an explicit task checkpoint and a Science Lab adapter. The identical LVI licences are consolidated [here](online/notes/research-creator/LICENSE). The portable voice example and old launcher are reference sources only.
 
 The Android client uses ZXing Core for QR scanning. See [third-party notices](companion/assets/NOTICE.txt). I drew inspiration for the lab from Calystria and Sagar Tamang’s ULTRON interface. I keep API keys, local models, signing keys and personal settings out of new releases.
+
+## Optional project workspace
+
+Press F9 or say “Jarvis, open projects” in Vision. See [PROJECTS.md](PROJECTS.md) for local tasks, notes, shared search and reviewed dispatch to Demarly, FounderOS and OpenUltron.

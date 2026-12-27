@@ -115,6 +115,8 @@ def build_window(base):
                 self.compact = Compact(self)
             event.ignore()
             self.stage.settings_popup.hide()
+            if self.stage.projects is not None:
+                self.stage.projects.hide()
             self.compact.present()
             self.hide()
 

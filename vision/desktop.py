@@ -103,6 +103,9 @@ class Stage(QWidget):
         self.jobs.start(1400)
         self.shortcut = QShortcut(QKeySequence("F8"),win)
         self.shortcut.activated.connect(self.settings_menu)
+        self.projects = None
+        self.project_key = QShortcut(QKeySequence("F9"), win)
+        self.project_key.activated.connect(self.open_projects)
         win._codejob_sig.connect(self.code_job)
         win._log_sig.connect(self.log)
         win._state_sig.connect(self.state)
@@ -182,6 +185,21 @@ class Stage(QWidget):
         self.dismiss_result.hide()
         self.results.hide()
 
+    def open_projects(self):
+        if not self.win._ready or not self.win._lock_screen.isHidden() or self.win._overlay is not None:
+            return
+        if self.projects is None:
+            import sqlite3
+            from projects_ui import Projects
+            try:
+                self.projects = Projects(self)
+            except (OSError, sqlite3.Error):
+                self.notice("Project storage unavailable")
+                return
+        self.projects.show()
+        self.projects.raise_()
+        self.projects.activateWindow()
+
     def settings_menu(self):
         if not self.win._ready or self.win._lock_screen.isVisible():
             return
@@ -195,6 +213,9 @@ class Stage(QWidget):
         self.settings_popup.raise_()
 
     def tick(self):
+        if self.projects is not None and self.projects.isVisible() and (
+                not self.win._lock_screen.isHidden() or self.win._overlay is not None):
+            self.projects.hide()
         if self.win.isMinimized() or not self.isVisible():
             self.frame.setInterval(400)
             return
@@ -236,7 +257,7 @@ class Stage(QWidget):
             mode=view_command(msg[4:])
             compact = getattr(self.win, "compact", None)
             if mode in ("maximize", "widget") or (compact and compact.isVisible() and
-                    mode in ("settings", "controls", "write", "attach", "face", "wave", "orb")):
+                    mode in ("projects", "settings", "controls", "write", "attach", "face", "wave", "orb")):
                 if not self.win._ready or not self.win._lock_screen.isHidden() or self.win._overlay is not None:
                     return
                 if mode == "widget":
@@ -250,6 +271,8 @@ class Stage(QWidget):
                     return
             if mode and mode.startswith("site/"):
                 self.notice(launch(mode[5:], connected=True))
+            elif mode=="projects":
+                self.open_projects()
             elif mode=="settings":
                 self.settings_menu()
             elif mode=="controls":
@@ -392,6 +415,7 @@ class Stage(QWidget):
         m.addSeparator()
         if self.result is not None:
             item("Latest result",self.open_result)
+        item("Projects   F9",self.open_projects)
         item("Settings   F8",self.settings_menu)
         item("Background widget",self.win.close)
         item("Quit JARVIS",self.win.quit_jarvis)
