@@ -21,6 +21,12 @@ def view_command(text):
     while words and words[0] in WAKE | {"hey"}:
         words.pop(0)
     cmd = " ".join(words)
+    if cmd in ("maximize", "maximise", "maximize jarvis", "maximise jarvis", "show jarvis",
+               "open jarvis", "open main window", "open the main window", "full screen", "fullscreen"):
+        return "maximize"
+    if cmd in ("widget mode", "switch to widget mode", "show widget", "minimize jarvis",
+               "minimise jarvis", "go to background", "go to the background"):
+        return "widget"
     if cmd in ("open settings","settings kholo"):return "settings"
     if cmd in ("open controls","open control panel"):return "controls"
     if cmd in ("upload file","upload a file","attach a file"):return "attach"

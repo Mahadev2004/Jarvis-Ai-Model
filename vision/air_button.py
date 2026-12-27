@@ -107,7 +107,7 @@ class AirButton(QPushButton):
         if self.practice:
             self.stage.notice("Practice · "+action)
             return
-        if any(getattr(self.stage.win,n,None) is not None and getattr(self.stage.win,n).isVisible()
+        if any(getattr(self.stage.win,n,None) is not None and not getattr(self.stage.win,n).isHidden()
                for n in ("_lock_screen","_confirm_overlay","_overlay","_remote_overlay")):
             return
         if action=="screenshot":

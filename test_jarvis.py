@@ -76,11 +76,19 @@ class DesktopTests(unittest.TestCase):
         self.assertEqual(view_command("Hey Jervis, chehra dikhao."), "face")
         self.assertEqual(view_command("Sakha, wave mode"), "wave")
         self.assertIsNone(view_command("Explain wave mode"))
+
         handler = app_aliases(lambda parameters: parameters["app_name"])
         params = {"app_name":"Brave draws"}
         self.assertEqual(handler(params), "brave")
         self.assertEqual(params["app_name"], "Brave draws")
         self.assertEqual(handler({"app_name":"Brave Beta"}), "Brave Beta")
+
+    def test_widget_voice(self):
+        from vision.sakha import view_command
+        self.assertEqual(view_command("Hey Jarvis, open the main window."), "maximize")
+        self.assertEqual(view_command("Jarvis, widget mode!"), "widget")
+        self.assertIsNone(view_command("Explain widget mode"))
+        self.assertIsNone(view_command("Maximize Chrome"))
 
     @patch("jarvis.time.sleep")
     def test_recovers_truncated_download(self, sleep):

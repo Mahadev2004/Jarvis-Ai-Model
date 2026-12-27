@@ -4,6 +4,8 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtWidgets import (QFrame, QVBoxLayout, QHBoxLayout, QPushButton, QLabel,
                              QLineEdit, QWidget, QComboBox)
 from desktop import Stage
+from compact import Compact
+from PyQt6.QtWidgets import QApplication
 
 
 class Connection(QFrame):
@@ -81,6 +83,8 @@ class Connection(QFrame):
 def build_window(base):
     class JarvisWindow(base):
         def __init__(self,*args,**kwargs):
+            self.compact=None
+            self._quitting=False
             self.stage=None
             super().__init__(*args,**kwargs)
             self.setWindowTitle("JARVIS")
@@ -102,6 +106,29 @@ def build_window(base):
             self.stage.mount()
             if not self._ready:
                 self._show_setup()
+
+        def closeEvent(self, event):
+            if self._quitting or self.stage is None or QApplication.instance().isSavingSession():
+                super().closeEvent(event)
+                return
+            if self.compact is None:
+                self.compact = Compact(self)
+            event.ignore()
+            self.stage.settings_popup.hide()
+            self.compact.present()
+            self.hide()
+
+        def showEvent(self, event):
+            super().showEvent(event)
+            if self.compact is not None:
+                self.compact.hide()
+
+        def quit_jarvis(self):
+            self._quitting = True
+            if self.compact is not None:
+                self.compact.hide()
+            self.close()
+            QApplication.instance().quit()
 
         def _poll_apps(self):
             # The live app list only fed the retired side panel.

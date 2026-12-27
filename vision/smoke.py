@@ -111,6 +111,16 @@ def check():
         reopened._content_sig.emit("BACKGROUND TASK","Finished")
         QTest.qWait(400)
         assert reopened.stage.isVisible() and reopened.engine_widgets.isHidden()
+        reopened.close()
+        QTest.qWait(120)
+        compact = reopened.compact
+        assert compact.isVisible() and reopened.isHidden()
+        assert not compact.windowFlags() & Qt.WindowType.WindowStaysOnTopHint
+        assert compact.screen().availableGeometry().contains(compact.geometry())
+        compact.expand.click()
+        QTest.qWait(200)
+        assert reopened.isVisible() and reopened.isMaximized()
+        assert compact.isHidden() and reopened.stage.mode == "face"
         reopened.hide()
         stage.choose("wave")
         print("JARVIS workspace, setup, camera, settings, briefing, reconfiguration and confirmation OK",flush=True)
