@@ -7,6 +7,10 @@ from PyQt6.QtGui import (QColor, QPainter, QPen, QPixmap, QLinearGradient,
 
 TINTS = {'Iris': ('#bd9dff','#7350ec','#489bf8'),
          'Ocean': ('#72e6ff','#117fa7','#4755eb'),
+         'Mint': ('#89ffdc','#198679','#318fbf'),
+         'Amber': ('#ffe2a2','#db8127','#ae464b'),
+         'Rose': ('#ffc1dc','#c84e95','#7658d4'),
+         'Ice': ('#f3faff','#738daa','#38679e'),
          'Ember': ('#ffad99','#c84178','#8835dd')}
 
 

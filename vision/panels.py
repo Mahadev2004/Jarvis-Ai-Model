@@ -4,7 +4,7 @@ import math
 import json
 from PyQt6.QtCore import Qt, QProcess, QTimer
 from PyQt6.QtGui import QColor, QPen, QBrush
-from PyQt6.QtWidgets import (QDialog,QVBoxLayout,QHBoxLayout,QPushButton,QLineEdit,
+from PyQt6.QtWidgets import (QSlider,QDialog,QVBoxLayout,QHBoxLayout,QPushButton,QLineEdit,
     QInputDialog,QFormLayout,QPlainTextEdit,QListWidget,QComboBox,QGraphicsScene,
     QGraphicsView,QGraphicsItem,QLabel,QDialogButtonBox,QFileDialog,QMessageBox)
 from native_workspace import ROLES
@@ -128,13 +128,49 @@ def graph(ui,team=False):
             lines.append((line,items[a],items[b]))
     def redraw():
         for line,a,b in lines:
-            line.setLine(a.x()+94,a.y()+21,b.x()+94,b.y()+21)
+            line.setLine(a.x()+94*a.scale(),a.y()+21*a.scale(),b.x()+94*b.scale(),b.y()+21*b.scale())
+    if team:
+        toggle=QPushButton('3D orbit')
+        toggle.setCheckable(True)
+        angle=QSlider(Qt.Orientation.Horizontal)
+        angle.setRange(-180,180)
+        angle.setEnabled(False)
+        flat={}
+        def rotate():
+            for i,card in enumerate(items.values()):
+                if not i:
+                    card.setPos(210,155)
+                    continue
+                theta=2*math.pi*(i-1)/len(ROLES)+math.radians(angle.value())
+                z=math.sin(theta)
+                factor=1/(1.25-.32*z)
+                card.setScale(factor)
+                card.setPos(305+factor*(320*math.cos(theta)-94),176+factor*(162*z-21))
+                card.setZValue(z+1)
+            redraw()
+        def switch(on):
+            angle.setEnabled(on)
+            for k,card in items.items():
+                card.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsMovable,not on)
+                if on:
+                    flat[k]=card.pos()
+                else:
+                    card.setScale(1)
+                    card.setZValue(0)
+                    card.setPos(flat[k])
+            if on:rotate()
+            redraw()
+        toggle.toggled.connect(switch)
+        angle.valueChanged.connect(rotate)
+        d.layout_box.addWidget(toggle)
+        d.layout_box.addWidget(angle)
     timer=QTimer(d)
     timer.timeout.connect(redraw)
     timer.start(50)
     redraw()
     def save(_):
         timer.stop()
+        if team and toggle.isChecked():switch(False)
         ui.guard(lambda:desk.put(p,key,{k:[a.x(),a.y()] for k,a in items.items()}))
     d.finished.connect(save)
     d.show()

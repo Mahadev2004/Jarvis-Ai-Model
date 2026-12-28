@@ -1,5 +1,5 @@
 """On-demand JARVIS controls. No persistent sidebar or application log."""
-from PyQt6.QtWidgets import QFrame, QVBoxLayout, QHBoxLayout, QPushButton, QLabel
+from PyQt6.QtWidgets import QFrame, QGridLayout, QVBoxLayout, QHBoxLayout, QPushButton, QLabel
 from PyQt6.QtCore import Qt, QRectF
 from PyQt6.QtGui import QPainter, QPainterPath
 from PyQt6.QtWidgets import QSlider, QScrollArea, QWidget
@@ -63,14 +63,14 @@ class SettingsSheet(QFrame):
             row.addWidget(b)
         layout.addLayout(row)
         category("GLASS")
-        colors=QHBoxLayout()
+        colors=QGridLayout()
         self.tints={}
-        for name in glass.TINTS:
+        for index,name in enumerate(glass.TINTS):
             b=QPushButton(name)
             b.setObjectName("mode")
             b.setCheckable(True)
             b.clicked.connect(lambda checked=False,n=name:self.apply_tint(n))
-            colors.addWidget(b)
+            colors.addWidget(b,index//3,index%3)
             self.tints[name]=b
         layout.addLayout(colors)
         line=QHBoxLayout()

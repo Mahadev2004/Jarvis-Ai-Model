@@ -235,3 +235,26 @@ class Desk:
                     conn.execute('INSERT INTO records VALUES(?,?,?,?,?,?,NULL,NULL,NULL)',
                         (str(uuid.uuid4()),p,'Note',row[0]+' · '+key[:8]+'\n'+row[1][i:i+7600],'Saved',now()))
             conn.execute('UPDATE work SET state=? WHERE id=?',('Accepted' if accept else 'Rejected',key))
+
+
+def schedule_local(db,row,due):
+    if row['state']!='Open':
+        raise ValueError('Select an open task.')
+    db.query('CREATE TABLE IF NOT EXISTS daily_team(ticket TEXT PRIMARY KEY,due INTEGER NOT NULL)')
+    db.query('INSERT OR REPLACE INTO daily_team VALUES(?,?)',(row['id'],due))
+
+
+def run_due(db,stamp):
+    if not db.query("SELECT name FROM sqlite_master WHERE type='table' AND name='daily_team'"):
+        return []
+    pending=db.query("""SELECT r.*,t.due FROM records r JOIN daily_team t ON r.id=t.ticket
+                        WHERE r.state='Open' AND t.due<=? ORDER BY t.due LIMIT 8""",(stamp,))
+    completed=[]
+    for r in pending:
+        desk=Desk(db)
+        due=r['due']
+        next_due=due+(1+(stamp-due)//86400)*86400
+        if db.query('UPDATE daily_team SET due=? WHERE ticket=? AND due=?',(next_due,r['id'],due)):
+            desk.run(r,['Research','Planner','Reviewer'],desk.prepare(r))
+            completed.append(r['project'])
+    return completed

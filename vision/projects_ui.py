@@ -82,7 +82,7 @@ class Projects(QDialog):
             button('Import',self.ingest),button('Console',lambda:panels.terminal(self)))
         self.operation = QComboBox()
         self.operation.addItems(['Unfinished work','Remind once','Daily reminder','Remove reminder',
-            'Project daily limit','Set up Voice ID','Record Voice ID','Forget Voice ID',
+            'Daily local team','Stop daily team','Project daily limit','Set up Voice ID','Record Voice ID','Forget Voice ID',
             'Pilot routine','Save Pilot routine','Load Pilot routine','Repository overview','Python tests',
             'GitHub checks','GitHub PRs','Codex draft','Codex draft + repair','Brief Claude','Brief ChatGPT'])
         self.perform = button('Run…',self.operate)
@@ -370,6 +370,17 @@ class Projects(QDialog):
                 QApplication.clipboard().setText(prompt)
                 opened=QDesktopServices.openUrl(QUrl(url))
                 self.state.setText('Brief copied. Paste and review before sending.' if opened else 'Brief copied. Open your assistant manually.')
+            return
+        if action=='Daily local team':
+            minutes,ok=QInputDialog.getInt(self,'Local review','Minutes to first run, then every 24 hours',30,1,1440)
+            if ok:
+                native.schedule_local(self.store,row,int(time.time())+minutes*60)
+                self.state.setText('Daily local review scheduled. No Gemini requests.')
+            return
+        if action=='Stop daily team':
+            self.store.query('CREATE TABLE IF NOT EXISTS daily_team(ticket TEXT PRIMARY KEY,due INTEGER NOT NULL)')
+            self.store.query('DELETE FROM daily_team WHERE ticket=?',(row['id'],))
+            self.state.setText('Daily team stopped.')
             return
         if action=='Remove reminder':
             self.store.query('DELETE FROM reminders WHERE ticket=?',(row['id'],))

@@ -84,9 +84,27 @@ public class Home extends Activity {
         tools.addView(button("Pilot",v->pilot()));
         refresh();Peer.start(this);
     }
+    String pendingTorch;
+    void torch(String cmd)throws Exception{
+        if(checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED){
+            pendingTorch=cmd;
+            requestPermissions(new String[]{Manifest.permission.CAMERA},4);
+            return;
+        }
+        android.hardware.camera2.CameraManager cm=getSystemService(android.hardware.camera2.CameraManager.class);
+        for(String id:cm.getCameraIdList()){
+            android.hardware.camera2.CameraCharacteristics info=cm.getCameraCharacteristics(id);
+            if(Boolean.TRUE.equals(info.get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE))){
+                cm.setTorchMode(id,cmd.endsWith("on"));
+                return;
+            }
+        }
+        line("Phone","No flashlight available.");
+    }
     void pilot(){
         String value=entry.getText().toString().trim();
         SharedPreferences routines=getSharedPreferences("routines",0);
+        if(!value.isEmpty())value=routines.getString(value.toLowerCase(Locale.ROOT),value);
         if(value.isEmpty()){
             ArrayList<String> options=new ArrayList<>(routines.getAll().keySet());
             Collections.sort(options);
@@ -99,12 +117,13 @@ public class Home extends Activity {
                 }).show();
             return;
         }
-        String[] steps=value.split("(?i) +then +",-1);
+        final String sequence=value;
+        String[] steps=sequence.split("(?i) +then +",-1);
         if(steps.length>8){line("Pilot","Use up to eight steps.");return;}
         for(int i=0;i<steps.length;i++){
             String c=steps[i].trim().toLowerCase(Locale.ROOT);
-            boolean inline=c.matches("battery|volume ([0-9]{1,2}|100)%?|play pause|next track|previous track|read note");
-            boolean launch=c.matches("camera|wi-?fi|bluetooth|clock|timer ([1-9]|[1-9][0-9]|1[01][0-9]|120)( minutes?)?|open .+|alarm ([01]?[0-9]|2[0-3]):[0-5][0-9]");
+            boolean inline=c.matches("battery|flashlight (on|off)|volume ([0-9]{1,2}|100)%?|play pause|next track|previous track|read note");
+            boolean launch=c.matches("search .+|news|weather( .+)?|dial [+0-9 ]+|camera|wi-?fi|bluetooth|clock|timer ([1-9]|[1-9][0-9]|1[01][0-9]|120)( minutes?)?|open .+|alarm ([01]?[0-9]|2[0-3]):[0-5][0-9]");
             if(!inline && !(launch && i==steps.length-1)){
                 line("Pilot","Try battery then volume 30 then open Maps. End with at most one app, camera, clock, WiFi, Bluetooth, alarm 07:30 or timer 5. Media controls include play pause, next track and previous track.");
                 return;
@@ -114,9 +133,22 @@ public class Home extends Activity {
             .setPositiveButton("Run",(d,i)->{
                 for(String step:steps)if(!executeLocal(step.trim()))break;
             }).setNegativeButton("Cancel",null)
-            .setNeutralButton(routines.contains(value)?"Forget":"Save routine",(d,i)->{
-                if(routines.contains(value))routines.edit().remove(value).apply();
-                else routines.edit().putString(value,value).apply();
+            .setNeutralButton(routines.getAll().containsValue(sequence)?"Forget":"Save routine",(d,i)->{
+                if(routines.getAll().containsValue(sequence)){
+                    for(String name:routines.getAll().keySet())
+                        if(sequence.equals(routines.getString(name,"")))routines.edit().remove(name).apply();
+                }
+                else {
+                    EditText name=new EditText(this);name.setHint("e.g. movie time");
+                    new AlertDialog.Builder(this).setTitle("Routine name").setView(name)
+                        .setNegativeButton("Cancel",null).setPositiveButton("Save",(a,b)->{
+                            String title=name.getText().toString().trim().toLowerCase(Locale.ROOT);
+                            if(title.isEmpty()||title.length()>48||routines.contains(title)){
+                                line("Pilot","Choose a new name up to 48 characters.");return;}
+                            routines.edit().putString(title,sequence).apply();
+                            line("Pilot","Dictate "+title+" and tap Pilot to review.");
+                        }).show();
+                }
                 line("Pilot","Clear the input and tap Pilot for your routines.");
             }).show();
     }
@@ -126,7 +158,19 @@ public class Home extends Activity {
     boolean executeLocal(String value){
         String cmd=value.toLowerCase(Locale.ROOT);
         try {
-            if(cmd.startsWith("open ")){
+            if(cmd.matches("flashlight (on|off)")){
+                torch(cmd);
+            } else if(cmd.matches("dial [+0-9 ]{3,22}")){
+                startActivity(new Intent(Intent.ACTION_DIAL,android.net.Uri.fromParts("tel",value.substring(5),null)));
+            } else if(cmd.matches("news|weather( .+)?|search .+")){
+                String query=cmd.startsWith("search ")?value.substring(7):value;
+                startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://www.google.com/search?q="+android.net.Uri.encode(query))));
+            } else if(cmd.matches("remind [1-9][0-9]{0,2} .+")){
+                String[] words=value.split(" ",3);
+                startActivity(new Intent(android.provider.AlarmClock.ACTION_SET_TIMER)
+                    .putExtra(android.provider.AlarmClock.EXTRA_LENGTH,60*Integer.parseInt(words[1]))
+                    .putExtra(android.provider.AlarmClock.EXTRA_MESSAGE,words[2]));
+            } else if(cmd.startsWith("open ")){
                 PackageManager pm=getPackageManager();
                 Intent apps=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
                 ArrayList<android.content.pm.ResolveInfo> found=new ArrayList<>();
@@ -177,7 +221,7 @@ public class Home extends Activity {
                 getSharedPreferences("local_notes",0).edit().remove("last").apply();
                 line("Phone","Note removed.");
             } else {
-                line("Phone","Type or dictate open Maps, alarm 07:30, play pause, battery, timer 5, clock, WiFi, Bluetooth, volume 30, camera, note …, read note or forget note. Local notes replace the previous note. Keep secrets out.");
+                line("Phone","Type or dictate flashlight on, weather, news, search …, dial …, remind 20 stretch, open Maps, alarm 07:30, play pause, battery, timer 5, clock, WiFi, Bluetooth, volume 30, camera, note …, read note or forget note. Local notes replace the previous note. Keep secrets out.");
             }
             return true;
         }catch(Exception ex){line("Phone","This device could not complete the requested action.");return false;}
@@ -210,6 +254,9 @@ public class Home extends Activity {
     }
     public void onRequestPermissionsResult(int request,String[] permissions,int[] grants){
         super.onRequestPermissionsResult(request,permissions,grants);
+        if(request==4&&grants.length>0&&grants[0]==0&&pendingTorch!=null){
+            executeLocal(pendingTorch);pendingTorch=null;
+        }
         if(request==1&&grants.length>0&&grants[0]==0)scan();
     }
     protected void onActivityResult(int request,int code,Intent data){

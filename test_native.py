@@ -80,3 +80,12 @@ class Native(unittest.TestCase):
         home=Path('companion/src/in/jarvis/link/Home.java').read_text(encoding='utf8')
         self.assertNotIn('com.ultron.phone',home)
         self.assertIn('executeLocal(step.trim())',home)
+
+    def test_daily_review(self):
+        native.schedule_local(self.db,self.row,10)
+        with patch.object(native,'ask',side_effect=AssertionError):
+            self.assertEqual(native.run_due(self.db,999999),['p'])
+            self.assertFalse(native.run_due(self.db,999999))
+            self.db.change(self.row['id'],'Done')
+            self.assertFalse(native.run_due(self.db,1999999))
+        self.assertEqual(len(self.d.history('p')),3)

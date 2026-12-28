@@ -109,9 +109,9 @@ class Stage(QWidget):
         self.jobs.start(1400)
         self.shortcut = QShortcut(QKeySequence("F8"),win)
         self.shortcut.activated.connect(self.settings_menu)
-        from PyQt6.QtCore import QEvent
         self.grabGesture(Qt.GestureType.PinchGesture)
         self.projects = None
+        self.daily_worker = None
         self.reminders = QTimer(self)
         self.reminders.timeout.connect(self.check_reminders)
         self.reminders.start(15000)
@@ -208,6 +208,17 @@ class Stage(QWidget):
             try:
                 for task in due_now(Notebook(db),int(time.time())):
                     self.phone_notice(task["project"]+" · "+task["body"][:88])
+                if not self.daily_worker or not self.daily_worker.is_alive():
+                    from threading import Thread
+                    def local_jobs():
+                        from native_workspace import run_due
+                        try:
+                            for project in run_due(Notebook(db),int(time.time())):
+                                self.incoming.emit(project+" · Daily review ready in F9")
+                        except (OSError,sqlite3.Error,ValueError):
+                            self.incoming.emit("Check daily reviews in Projects")
+                    self.daily_worker=Thread(target=local_jobs,daemon=True)
+                    self.daily_worker.start()
             except (sqlite3.Error,OSError):
                 self.notice("Reminder storage unavailable")
 
