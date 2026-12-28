@@ -224,6 +224,7 @@ class Upgrade(TestCase):
             result=u.handle('upgrade_jarvis','create a timer',self.desk,approve,stop=stop)
         self.assertIn('Stopped',result)
         self.assertEqual(api.call_count,2)
+        self.assertIsNone(u.checkpoint(self.desk.db))
         approve.assert_not_called()
         self.assertEqual(self.path.read_text(),self.old)
 
@@ -243,3 +244,86 @@ class Upgrade(TestCase):
         with patch.object(p,'route',side_effect=[ValueError('No local capacity.'),('Ollama','small',{})]),patch.object(p,'answer',return_value='valid'),patch.object(u.time,'sleep') as wait:
             self.assertEqual(u.generate('test','request',str)[0],'valid')
             wait.assert_called_once_with(1)
+
+    def test_process_exit_and_automatic_classic_recovery(self):
+        import subprocess,sys
+        self.setup_project()
+        # Exit without cleanup during phase two, after one of its two files.
+        child=r"""
+import os,sys
+from pathlib import Path
+from vision import upgrades as u,desk_tools as d
+from vision.project_hub import Notebook
+db=Notebook(Path(sys.argv[1]))
+u.ROOT=db.path.parent/'vision'
+u.api=lambda path:{'sha':'main'}
+u.inventory=lambda sha:{'vision/compact.py':{'mode':'100644'}}
+u.source=lambda n,ref:'size = 10\n'
+files={'vision/timer.py':('helper',[]),'vision/compact.py':('wire',['vision/timer.py']),'test_minutes.py':('test',['vision/timer.py'])}
+u.plan=lambda *a:u.phases(files,{})
+def make(task,goals,n,old,context):
+    if n=='test_minutes.py':os._exit(43)
+    return ('def minutes(): return 25\n' if not old else 'size = 12\n'),'Ollama'
+u.propose=make
+u.handle('upgrade_jarvis','create a timer',d.Desk(db),lambda *a:False)
+"""
+        proc=subprocess.run([sys.executable,'-B','-c',child,str(self.desk.db.path)],timeout=30)
+        self.assertEqual(proc.returncode,43)
+        db=Notebook(self.desk.db.path)
+        saved=u.checkpoint(db)
+        self.assertEqual(saved['completed'],1)
+        self.assertEqual(len(saved['done']),2)
+        with patch.object(d,'Desk',return_value=d.Desk(db)),patch.object(u,'api',return_value=self.head),patch.object(u,'inventory',return_value=self.tree),patch.object(u,'source',return_value=self.old),patch.object(u,'plan') as plan,patch.object(u,'propose',return_value=(self.new_sources['test_minutes.py'],'local')) as make,patch.object(d,'classic_approve',return_value=False) as review,patch('builtins.print'):
+            d.recover_classic()
+            plan.assert_not_called()
+            make.assert_called_once()
+            self.assertEqual(make.call_args.args[2],'test_minutes.py')
+            self.assertIn('def minutes()',make.call_args.args[4])
+            review.assert_called_once()
+        self.assertIsNone(u.checkpoint(db))
+        self.assertEqual(self.path.read_text(),self.old)
+
+    def test_pause_and_conflict(self):
+        import threading
+        self.setup_project()
+        stop=threading.Event()
+        stop.suspended=True
+        def report(msg):
+            if ' · saved' in msg:stop.set()
+        with patch.object(u,'api',return_value=self.head),patch.object(u,'inventory',return_value=self.tree),patch.object(u,'source',return_value=self.old),patch.object(p,'route',return_value=('Ollama','local',{})),patch.object(p,'answer',side_effect=self.replies):
+            u.handle('upgrade_jarvis','add timer feature',self.desk,Mock(),report,stop)
+        self.assertEqual(u.checkpoint(self.desk.db)['completed'],1)
+        with patch.object(u,'api',return_value={'sha':'different'}),self.assertRaisesRegex(ValueError,'main changed'):
+            u.handle('resume_upgrade','',self.desk,Mock())
+        self.path.write_text('local edits')
+        with patch.object(u,'api',return_value=self.head),patch.object(u,'inventory',return_value=self.tree),patch.object(u,'source',return_value=self.old),patch.object(u,'propose') as make,self.assertRaisesRegex(ValueError,'conflicts'):
+            u.handle('resume_upgrade','',self.desk,Mock())
+        make.assert_not_called()
+        self.assertEqual(self.path.read_text(),'local edits')
+        self.assertIsNotNone(u.checkpoint(self.desk.db))
+
+    def test_no_repeat_publication(self):
+        self.setup_project()
+        self.pr['head']['repo']={'full_name':u.REPO}
+        with patch.object(u,'api',side_effect=[self.head,{'tree':list(self.tree.values())},self.head,{'sha':'tree2'},{'sha':'branch'},{},OSError()]),patch.object(u,'source',return_value=self.old),patch.object(p,'route',return_value=('Ollama','local',{})),patch.object(p,'answer',side_effect=self.replies),self.assertRaisesRegex(ValueError,'Check branch'):
+            u.handle('upgrade_jarvis','add timer feature',self.desk,lambda *a:True)
+        with patch.object(u,'api',return_value=[self.pr]) as api:
+            u.handle('resume_upgrade','',self.desk,Mock())
+            api.assert_called_once()
+            self.assertTrue(api.call_args.args[0].startswith('pulls?'))
+            self.assertEqual(len(api.call_args.args),1)
+        self.assertIsNone(u.checkpoint(self.desk.db))
+        self.assertEqual(u.pending(self.desk)['number'],12)
+
+    def test_corrupt_state(self):
+        u.checkpoint(self.desk.db)
+        u.save_checkpoint(self.desk.db,dict(version=1,task='saved'))
+        self.desk.db.query("UPDATE upgrade_drafts SET body='{}'")
+        with self.assertRaisesRegex(ValueError,'integrity'):u.handle('resume_upgrade','',self.desk,Mock())
+
+    def test_network_recovery_without_command(self):
+        self.setup_project()
+        with patch.object(u,'api',side_effect=[ValueError('GitHub request failed.'),self.head,{'tree':list(self.tree.values())}]),patch.object(u,'source',return_value=self.old),patch.object(p,'route',return_value=('Ollama','local',{})),patch.object(p,'answer',side_effect=self.replies),patch.object(u.time,'sleep') as wait:
+            self.assertEqual(u.handle('upgrade_jarvis','add timer feature',self.desk,lambda *a:False),'Cancelled.')
+            wait.assert_called_once_with(5)
+        self.assertIsNone(u.checkpoint(self.desk.db))

@@ -116,7 +116,7 @@ def build_window(base):
             event.ignore()
             self.stage.settings_popup.hide()
             if self.stage.personal is not None:
-                self.stage.personal.stop.set()
+                self.stage.personal.suspend()
                 self.stage.personal.hide()
             if self.stage.projects is not None:
                 self.stage.projects.hide()

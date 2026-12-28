@@ -101,6 +101,17 @@ def setup(ui,page,row,btn):
     tab.addStretch()
 
 
+def recover(stage):
+    import upgrades,project_hub
+    if upgrades.LOCK.locked() or not upgrades.checkpoint(project_hub.Notebook()):return
+    stage.open_personal()
+    ui=stage.personal
+    ui.tabs.setCurrentIndex(5)
+    ui.speak_next=False
+    ui.begin(lambda:upgrades.handle('resume_upgrade','',tools.Desk(ui.jobs.db),
+        ui.ask,ui.progress.emit,ui.stop))
+
+
 def dispatch(ui,req):
     def work():
         return tools.run(req,lambda title,text:ui.ask(title,text),ui.jobs.db,ui.pick,ui.progress.emit,ui.stop)

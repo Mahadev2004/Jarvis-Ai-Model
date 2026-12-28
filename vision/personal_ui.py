@@ -163,7 +163,14 @@ class Center(QDialog):
         self.reload()
         self.note.setText('Pending work cancelled. A request already sent may still finish at the provider.')
 
+    def suspend(self):
+        if not self.stop.is_set():
+            self.stop.suspended=True
+            self.stop.set()
+        if self.busy:self.stage.recovery.start(2500)
+
     def cancel(self):
+        self.stop.suspended=False
         self.stop.set()
         self.note.setText('Stop requested. Sent requests cannot be recalled.')
 
@@ -180,6 +187,7 @@ class Center(QDialog):
 
     def begin(self,fn):
         if self.busy:raise ValueError('Wait for the current job.')
+        self.stop.suspended=False
         self.stop.clear()
         self.busy=True
         self.note.setText('Working…')

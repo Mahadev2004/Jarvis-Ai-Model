@@ -84,8 +84,9 @@ def main():
         except Exception as exc:
             raise SystemExit(f"Voice unavailable: {exc}\nRun python main.py --prepare while online or use --text.")
     chat = LocalChat(int(os.getenv("JARVIS_IDLE_SECONDS", "120")))
-    from vision.desk_tools import startup
+    from vision.desk_tools import startup,recover_classic
     startup()
+    recover_classic()
     router = IntentRouter()
     speak = print if args.text else SimpleTTS().speak
     print("JARVIS Classic | Type a command or say 'Jarvis' followed by a command. Quit to exit.")

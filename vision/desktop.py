@@ -120,6 +120,9 @@ class Stage(QWidget):
         self.monitor=QTimer(self)
         self.monitor.timeout.connect(self.poll_personal)
         self.monitor.start(60000)
+        self.recovery=QTimer(self)
+        self.recovery.timeout.connect(self.resume_upgrade)
+        self.recovery.start(2500)
         self.projects = None
         self.daily_worker = None
         self.reminders = QTimer(self)
@@ -259,6 +262,14 @@ class Stage(QWidget):
         self.personal.raise_()
         self.personal.activateWindow()
 
+    def resume_upgrade(self):
+        if not self.ready_personal() or not self.win.isVisible():return
+        if self.personal is not None and self.personal.busy:return
+        import tool_center
+        self.recovery.stop()
+        try:tool_center.recover(self)
+        except Exception:self.notice('Could not read saved upgrade. Check local storage.')
+
     def poll_personal(self):
         self.personal_allowed=self.ready_personal()
         if not self.personal_allowed or self.watch_worker and self.watch_worker.is_alive():return
@@ -308,7 +319,7 @@ class Stage(QWidget):
         self.personal_allowed=self.ready_personal()
         if self.personal is not None:
             if not self.personal_allowed:
-                self.personal.stop.set()
+                self.personal.suspend()
                 self.personal.hide()
         if self.projects is not None and self.projects.isVisible() and (
                 not self.win._lock_screen.isHidden() or self.win._overlay is not None):

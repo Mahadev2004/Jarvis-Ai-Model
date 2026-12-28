@@ -638,13 +638,26 @@ def run(request,approve,db=None,pick=None,progress=None,stop=None):
     raise ValueError('Use F10 in Vision for this command.')
 
 
+def recover_classic():
+    try:
+        if __package__:from . import upgrades
+        else:import upgrades
+        desk=Desk()
+        if not upgrades.checkpoint(desk.db):return
+        print(upgrades.handle('resume_upgrade','',desk,classic_approve,print))
+    except Exception as exc:
+        print('Upgrade recovery paused.',str(exc) if type(exc)==ValueError else 'Check local services and GitHub.')
+
+
+def classic_approve(title,details):
+    return input(title+'\n'+details+'\nType YES to proceed: ').strip()=='YES'
+
+
 def classic(cmd):
     request=command(cmd)
     if not request:return None
-    def approve(title,details):
-        return input(title+'\n'+details+'\nType YES to proceed: ').strip()=='YES'
     try:
-        result=run(request,approve,progress=print)
+        result=run(request,classic_approve,progress=print)
     except (ImportError,ModuleNotFoundError):
         if request['action']=='auto_task' and command(request['text']) is None:return None
         return 'Use Vision for this feature or install its optional dependency.'

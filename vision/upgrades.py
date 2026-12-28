@@ -1,5 +1,6 @@
 """Plan, publish and install reviewed JARVIS Python changes."""
 import ast
+from contextlib import contextmanager
 import threading
 import time
 import httpx
@@ -259,13 +260,89 @@ def pending(desk):
     return desk.settings.get('pending_upgrade') or {}
 
 
-def publish(task,desk,approve,report=lambda msg:None):
-    if not task or len(task)>1800:raise ValueError('Describe a feature or a set of related changes.')
-    report('Reading project inventory')
+def checkpoint_key():
+    return digest(REPO+'|'+os.path.normcase(str(ROOT.resolve())))
+
+
+def checkpoint(db):
+    db.query('CREATE TABLE IF NOT EXISTS upgrade_drafts(project TEXT PRIMARY KEY, body TEXT NOT NULL, checksum TEXT NOT NULL)')
+    rows=db.query('SELECT body,checksum FROM upgrade_drafts WHERE project=?',(checkpoint_key(),))
+    if not rows:return None
+    row=rows[0]
+    if digest(row['body'])!=row['checksum']:raise ValueError('Saved upgrade failed its integrity check.')
+    state=json.loads(row['body'])
+    if state.get('version')!=1:raise ValueError('Unsupported saved upgrade format.')
+    return state
+
+
+def save_checkpoint(db,state):
+    key=checkpoint_key()
+    if state is None:
+        db.query('DELETE FROM upgrade_drafts WHERE project=?',(key,))
+        return
+    body=json.dumps(state,ensure_ascii=False,separators=(',',':'))
+    db.query('INSERT OR REPLACE INTO upgrade_drafts VALUES(?,?,?)',(key,body,digest(body)))
+
+
+@contextmanager
+def session_lock(db):
+    # Both Classic and Vision can be running. The OS releases this lock on process exit.
+    with db.path.with_name('upgrade-'+checkpoint_key()+'.lock').open('a+b') as f:
+        try:
+            if os.name=='nt':
+                import msvcrt
+                f.seek(0)
+                msvcrt.locking(f.fileno(),msvcrt.LK_NBLCK,1)
+            else:
+                import fcntl
+                fcntl.flock(f,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        except OSError:raise ValueError('Another JARVIS session is working on this upgrade.')
+        yield
+
+
+def recover_publication(desk,state):
+    # A process may have died after GitHub accepted a write. Never replay that write.
+    branch=state['branch']
+    if not re.fullmatch('jarvis/upgrade-[a-f0-9]{12}',branch):raise ValueError('Unexpected saved branch.')
+    items=api('pulls?state=all&base=main&head='+REPO.split('/')[0]+':'+branch)
+    for pr in items:
+        if pr['head']['sha']==state['commit'] and pr['head']['repo']['full_name']==REPO:
+            desk.save('pending_upgrade',dict(files=state['manifest'],number=pr['number'],url=pr['html_url'],head=state['commit']))
+            save_checkpoint(desk.db,None)
+            return 'Recovered existing upgrade request. '+pr['html_url']
+    return 'Publication interrupted. Check GitHub branch '+branch+' before retrying. No write was repeated.'
+
+
+def publish(task,desk,approve,report=lambda msg:None,resume=False):
+    db=desk.db
+    state=checkpoint(db)
+    if resume:
+        if not state:return 'No interrupted upgrade.'
+        if state.get('commit'):return recover_publication(desk,state)
+        task=state['task']
+    else:
+        if not task or len(task)>1800:raise ValueError('Describe a feature or a set of related changes.')
+        if state and not approve('Replace the interrupted upgrade?',state['task']+'\nNew request: '+task):
+            return 'Kept the saved upgrade.'
+        state=dict(version=1,task=task,done={},completed=0)
+        save_checkpoint(db,state)
+    report('Resuming saved upgrade' if resume else 'Reading project inventory')
     head=api('commits/main')
     base=head['sha']
+    if state.get('base',base)!=base:
+        raise ValueError('GitHub main changed. Saved upgrade paused to avoid applying stale edits.')
     tree=inventory(base)
-    files,batches=plan(task,tree,report)
+    if 'files' not in state:
+        files,batches=plan(task,tree,report)
+        state.update(base=base,files=files,batches=batches)
+        save_checkpoint(db,state)
+    else:
+        files=state['files']
+        batches=state['batches']
+        if (any(not permitted(n,tree) for n in files) or phases(files,tree)[1]!=batches
+                or not state['done'].keys()<=files.keys()):
+            raise ValueError('Saved plan no longer matches the project.')
+        report('Restoring '+str(len(state['done']))+' files from '+str(state['completed'])+' completed phases')
     outline=[]
     outputs={}
     originals={}
@@ -286,19 +363,34 @@ def publish(task,desk,approve,report=lambda msg:None):
             relevant=dict.fromkeys([n,*deps,*batch,*list(outputs)[-3:]])
             goals={k:files[k][0] for k in relevant if k in files}
             context='\n'.join(interfaces[k] for k in dict.fromkeys([*list(outputs)[-3:],*deps]) if k in interfaces)
-            new,engine=propose(task,goals,n,old,context)
+            saved=state['done'].get(n)
+            if saved:
+                new,engine=saved
+                compile(new,n,'exec')
+            else:
+                new,engine=propose(task,goals,n,old,context)
+                state['done'][n]=[new,engine]
+                save_checkpoint(db,state)
             outputs[n]=new
             engines.add(engine)
             interfaces[n]=n+'\n'+'\n'.join(re.findall(r'(?m)^(?:async def|def|class) [^\n]{1,120}',new))[:700]
         report(label+' · checking generated source')
         for n in batch:compile(outputs[n],n,'exec')
+        if index>state['completed']:
+            state['completed']=index
+            save_checkpoint(db,state)
+            report(label+' · saved')
     report('All phases generated · preparing review')
     diff='\n'.join(changes(n,originals[n] or '',new) for n,new in outputs.items())
     branch='jarvis/upgrade-'+uuid.uuid4().hex[:12]
     title=f'JARVIS upgrade · files {len(outputs)} · phases {len(batches)}'
     review=REPO+' · '+branch+'\n'+title+'\n'+task+'\n'+', '.join(sorted(engines))+'\nSyntax checked only. Publishing runs CI. Inspect Details.\n'
     if pending(desk):review+='Replaces tracked upgrade '+pending(desk).get('url','')+'\n'
-    if not approve('Commit all phases and open a pull request?',review+'\n'.join(outline)+'\n'+diff):return 'Cancelled.'
+    accepted=approve('Commit all phases and open a pull request?',review+'\n'.join(outline)+'\n'+diff)
+    report('Review finished')
+    if not accepted:
+        save_checkpoint(db,None)
+        return 'Cancelled.'
     report('Checking approved base')
     if api('commits/main')['sha']!=base:raise ValueError('Main changed. Regenerate the proposal.')
     # Each Git tree builds on its predecessor. No branch is visible until the full commit exists.
@@ -310,13 +402,16 @@ def publish(task,desk,approve,report=lambda msg:None):
     report('Creating combined commit')
     commit=api('git/commits',dict(message=title,tree=tree_sha,parents=[base]))['sha']
     report('Creating review branch')
+    manifest={n:dict(before=None if originals[n] is None else digest(originals[n]),after=digest(new)) for n,new in outputs.items()}
+    state.update(branch=branch,commit=commit,manifest=manifest)
+    save_checkpoint(db,state)
     try:
         api('git/refs',dict(ref='refs/heads/'+branch,sha=commit))
         pr=api('pulls',dict(title=title,head=branch,base='main',body=title+'\n\nReview the complete diff in Files changed and check Windows CI before merging.'))
     except Exception:
         raise ValueError('Check branch '+branch+' before retrying publication.')
-    manifest={n:dict(before=None if originals[n] is None else digest(originals[n]),after=digest(new)) for n,new in outputs.items()}
     desk.save('pending_upgrade',dict(files=manifest,number=pr['number'],url=pr['html_url'],head=commit))
+    save_checkpoint(db,None)
     return title+' · Review and test before merging. '+pr['html_url']+' · After merge and Windows checks say “install Jarvis upgrade”.'
 
 
@@ -414,7 +509,7 @@ def _handle(action,task,desk,approve,report):
         info=api('')
         permission='push access reported' if info.get('permissions',{}).get('push') else 'push access unconfirmed'
         return REPO+' · read OK · '+permission+' · '+pending(desk).get('url','')
-    return publish(task,desk,approve,report)
+    return publish(task,desk,approve,report,resume=action=='resume_upgrade')
 
 
 class Cancelled(Exception):
@@ -422,10 +517,31 @@ class Cancelled(Exception):
 
 
 def handle(action,task,desk,approve,progress=None,stop=None):
+    writes=False
     def report(message):
+        nonlocal writes
+        if message=='Review finished':writes=True
         if stop is not None and stop.is_set():raise Cancelled()
         if progress:progress(message)
     if not LOCK.acquire(blocking=False):raise ValueError('An upgrade is already in progress.')
-    try:return _handle(action,task,desk,approve,report)
-    except Cancelled:return 'Stopped. No upgrade branch or local changes were applied.'
+    try:
+        with session_lock(desk.db):
+            try:
+                for delay in (5,15,30,None):
+                    try:return _handle(action,task,desk,approve,report)
+                    except (ValueError,httpx.TransportError) as exc:
+                        transient=isinstance(exc,httpx.TransportError) or str(exc).startswith((
+                            'GitHub request failed','GitHub CLI unavailable','No local capacity',
+                            'No suitable local Ollama','Local resources are busy','Machine busy','Computer busy'))
+                        if (not transient or delay is None or writes or
+                                action not in ('upgrade_jarvis','resume_upgrade')):raise
+                        report(f'Upgrade saved · retrying in {delay} seconds')
+                        if stop is None:time.sleep(delay)
+                        elif stop.wait(delay):raise Cancelled()
+                        action='resume_upgrade'
+            except Cancelled:
+                if action in ('upgrade_jarvis','resume_upgrade'):
+                    if getattr(stop,'suspended',False):return 'Upgrade saved for automatic recovery.'
+                    save_checkpoint(desk.db,None)
+                return 'Stopped. No upgrade branch or local changes were applied.'
     finally:LOCK.release()
