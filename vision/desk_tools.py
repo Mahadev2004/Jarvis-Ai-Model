@@ -350,7 +350,7 @@ def run(request,approve,db=None):
         try:
             result=personal.answer(text,engine,model)
             if not result:raise ValueError('No answer returned.')
-            jobs.finish(key,result)
+            if not jobs.finish(key,result):return 'Job cancelled. Output discarded.'
         except Exception:
             jobs.finish(key,'Check local model and CLI setup.','Failed')
             raise

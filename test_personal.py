@@ -103,3 +103,15 @@ class Personal(TestCase):
             gui.click.assert_not_called()
             stop.set()
             with self.assertRaises(ValueError):pilot.loop('read','m',stop,Mock(),Mock(),gui,brain)
+
+    def test_claude_event(self):
+        self.jobs.watch('a','Claude finished','','Create task')
+        notes=[]
+        self.jobs.tick(p.event,notes.append)
+        key=self.jobs.add('a','Review my project','Claude Code')
+        self.jobs.start(key,'Claude Code','example')
+        self.jobs.finish(key,'Done')
+        self.jobs.tick(p.event,notes.append)
+        self.jobs.tick(p.event,notes.append)
+        self.assertEqual(len(notes),1)
+        self.assertEqual(len(self.db.entries('a')),1)

@@ -78,6 +78,7 @@ class Projects(QDialog):
         self.target = QComboBox()
         self.target.addItems(['Local · Research + plan + review','Gemini · Team']+['Gemini · '+role for role in native.ROLES])
         for provider in native.configured():
+            if provider=='Claude':continue
             self.target.addItem(provider+' · Team')
         self.agent = QLineEdit()
         self.agent.setPlaceholderText('Optional team, e.g. @Planner @Reviewer')

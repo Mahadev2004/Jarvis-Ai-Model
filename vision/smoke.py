@@ -118,6 +118,12 @@ def check():
         reopened.stage.log("You: Jarvis, open personal.")
         center=reopened.stage.personal
         assert center.isVisible()
+        reopened.stage.local_tool({"action":"learn_n8n"})
+        for _ in range(100):
+            QTest.qWait(10)
+            if not center.busy:break
+        assert "Manual Trigger" in center.output.toPlainText()
+        center.tabs.setCurrentIndex(0)
         center.editor.setPlainText("Personal queue smoke")
         center.enqueue()
         assert center.selected()['state']=='Queued'

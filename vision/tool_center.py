@@ -3,7 +3,7 @@ from pathlib import Path
 import re
 import json
 from PyQt6.QtCore import QStandardPaths,Qt
-from PyQt6.QtWidgets import QLineEdit,QFileDialog,QInputDialog,QComboBox,QLabel
+from PyQt6.QtWidgets import QCheckBox,QLineEdit,QFileDialog,QInputDialog,QComboBox,QLabel
 import desk_tools as tools
 import personal
 
@@ -79,13 +79,18 @@ def setup(ui,page,row,btn):
     row(tab,btn('Setup status',show),btn('Locate app',choose_app),btn('Ollama model',select))
     row(tab,btn('Claude project',lambda:choose_folder('project')),btn('Detect Claude agents',scan),btn('n8n webhook',hook))
     row(tab,btn('Add folder',lambda:choose_folder('roots')),btn('Save folder',lambda:choose_folder('output')),ui.output_type,btn('Save selected result',save_selected))
-    row(tab,btn('Learn n8n',lambda:ui.output.setPlainText('\n\n'.join(tools.LESSONS))),btn('Open n8n',lambda:dispatch(ui,{'action':'open_n8n'})))
+    ui.speak=QCheckBox('Read local replies aloud')
+    ui.speak.setChecked(desk.settings.get('speak',False))
+    ui.speak.toggled.connect(lambda value:desk.save('speak',value))
+    row(tab,ui.speak,btn('Learn n8n',lambda:ui.output.setPlainText('\n\n'.join(tools.LESSONS))),btn('Open n8n',lambda:dispatch(ui,{'action':'open_n8n'})))
     tab.addStretch()
 
 
 def dispatch(ui,req):
     def work():
         return tools.run(req,lambda title,text:ui.ask(title,text),ui.jobs.db)
+    if not ui.busy:
+        ui.speak_next=ui.speak.isChecked() and req.get('action') not in ('read_locally','find_file','list_workflows')
     ui.begin(work)
 
 
@@ -110,3 +115,18 @@ def install(main,stage):
                 'format':{'type':'STRING','enum':['docx','pdf','md','txt']}},'required':['action']},handler=tool)
         return registry
     main.discover_actions=discover_with_local
+
+
+def say(text):
+    import sys,threading,subprocess
+    def speak():
+        try:
+            if sys.platform=='win32':
+                import pythoncom,win32com.client
+                pythoncom.CoInitialize()
+                try:win32com.client.Dispatch('SAPI.SpVoice').Speak(text[:600],16)
+                finally:pythoncom.CoUninitialize()
+            elif sys.platform=='darwin':
+                subprocess.run(['say'],input=text[:600],text=True,timeout=65)
+        except Exception:pass
+    threading.Thread(target=speak,daemon=True).start()

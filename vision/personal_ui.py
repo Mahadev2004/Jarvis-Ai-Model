@@ -87,7 +87,7 @@ class Center(QDialog):
         row(pilot,btn('Start Pilot',self.pilot),btn('Stop Pilot',self.cancel))
         rules=page('Automations')
         self.rules=QListWidget()
-        self.kind=combo(['Folder','Git commit','Daily','Battery','GPU','Memory','Connection','Gmail','Calendar','GitHub','CI failure','Outlook'])
+        self.kind=combo(['Folder','Git commit','Claude finished','Daily','Battery','GPU','Memory','Connection','Gmail','Calendar','GitHub','CI failure','Outlook'])
         self.action=combo(['Notify','Create task','Local summary'])
         rules.addWidget(self.rules)
         row(rules,self.kind,self.action,btn('Add rule',self.add_rule),btn('Remove',self.remove_rule))
@@ -199,6 +199,10 @@ class Center(QDialog):
         self.safe(self.reload)
         self.output.setPlainText(text)
         self.note.setText('Ready')
+        if getattr(self,'speak_next',False):
+            self.speak_next=False
+            import tool_center
+            tool_center.say(text)
         if not self.isVisible():self.stage.phone_notice('F10 · Personal job finished')
 
     def ask(self,title,text,image=None):
