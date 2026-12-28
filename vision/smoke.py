@@ -90,6 +90,9 @@ def check():
         ui._app.processEvents()
         assert stage.settings_popup.isVisible()
         snapshot("Settings")
+        stage.settings_popup.tints["Ocean"].click()
+        stage.settings_popup.slider.setValue(113)
+        assert stage.tint=="Ocean" and stage.opacity==142
         stage.settings_popup.options["wave"].click()
         assert stage.mode=="wave"
         stage.settings_popup.options["face"].click()
@@ -104,6 +107,7 @@ def check():
         ui.hide_confirm()
         with patch.object(type(win),"_check_config",return_value=True):
             reopened=type(win)("face.png")
+        assert reopened.stage.tint=="Ocean" and reopened.stage.opacity==142
         reopened.show()
         QTest.qWait(2200)
         assert reopened._overlay is None and reopened.stage.mode=="face"

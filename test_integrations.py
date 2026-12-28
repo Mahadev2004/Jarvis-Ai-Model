@@ -105,3 +105,26 @@ class Integrations(TestCase):
         with patch.object(hub,'request',return_value={'text':'ok'}) as fn:
             op.pilot_command('open calculator','test')
             self.assertEqual(fn.call_args.args[2]['messages'][0]['content'],'open calculator')
+
+    def test_review_copy_repair(self):
+        from vision import coding_session as coding
+        repo=self.folder/'source'
+        repo.mkdir()
+        def git(*args):
+            subprocess.run(['git',*args],cwd=repo,check=True,capture_output=True)
+        git('init')
+        source=repo/'value.py'
+        source.write_text('x = 0\n')
+        (repo/'test_value.py').write_text('import unittest,value\nclass Example(unittest.TestCase):\n def test_value(self): self.assertEqual(value.x,2)\n')
+        git('add','.')
+        git('-c','user.name=Test','-c','user.email=example@example.org','commit','-m','fixture')
+        first=coding.base_commit(repo)
+        def generate(root,goal):
+            self.assertNotEqual(root,repo)
+            (root/'value.py').write_text('x = 2\n' if 'repair pass' in goal else 'x = 1\n')
+        with patch.object(coding,'generate',side_effect=generate):
+            result=coding.draft(repo,first,'set x to 2',True,self.folder/'output')
+        self.assertEqual([c['passed'] for c in result['checks']],[False,True])
+        self.assertTrue(result['applies_to_current_files'])
+        self.assertEqual(source.read_text(),'x = 0\n')
+        self.assertIn('+x = 2',pathlib.Path(result['draft']).read_text())

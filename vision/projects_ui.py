@@ -75,7 +75,7 @@ class Projects(QDialog):
         self.operation = QComboBox()
         self.operation.addItems(['Unfinished work','Sync selected task','Dispatch to two agents','Remind once',
             'Daily reminder','Remove reminder','Repository overview','Python tests','GitHub checks',
-            'GitHub PRs','Brief Claude','Brief ChatGPT','Pilot on','Pilot instruction','Pilot off'])
+            'GitHub PRs','Codex draft','Codex draft + repair','Brief Claude','Brief ChatGPT','Pilot on','Pilot instruction','Pilot off'])
         self.perform = button('Run…',self.operate)
         row(QLabel('Actions'),self.operation,self.perform)
         self.source = QComboBox()
@@ -172,7 +172,7 @@ class Projects(QDialog):
             try:
                 result = json.dumps(operation(), indent=2, ensure_ascii=False)
                 message = 'Response received. Submitted work may still be pending.'
-            except RuntimeError as exc:
+            except (RuntimeError,ValueError) as exc:
                 message, result = str(exc), ''
             except Exception:
                 message, result = 'Service unavailable or response invalid. Check PROJECTS.md.', ''
@@ -258,6 +258,23 @@ class Projects(QDialog):
                 raise ValueError('Choose an open local task.')
             if self.approve('Delegate to both agents? Each service can start work.',json.dumps(agents)+'\n'+row['project']+'\n'+row['body']):
                 self.start(lambda:ops.delegate(self.store,row,agents))
+            return
+        if action.startswith('Codex draft'):
+            import coding_session as coding
+            folder=QFileDialog.getExistingDirectory(self,'Choose a trusted Python repository')
+            if not folder:
+                return
+            try:
+                base=coding.base_commit(folder)
+            except RuntimeError as err:
+                raise ValueError(str(err)) from None
+            repair=action.endswith('repair')
+            warning=('Your signed-in Codex CLI can send committed code and prompts to its provider. '
+                     'Generated code and unittest discovery run as your user in a separate copy, not a VM. '
+                     'Only use trusted repositories. No automatic patch application or push. '
+                     +('One extra Codex call can receive the failing test log.' if repair else ''))
+            if self.approve(action+' · '+folder+' @ '+base[:10],warning+'\n'+row['body']):
+                self.start(lambda:coding.draft(folder,base,row['body'],repair))
             return
         if action.startswith('Brief'):
             url='https://claude.ai/new' if action=='Brief Claude' else 'https://chatgpt.com/'
