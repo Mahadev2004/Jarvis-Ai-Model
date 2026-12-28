@@ -109,6 +109,8 @@ class Stage(QWidget):
         self.jobs.start(1400)
         self.shortcut = QShortcut(QKeySequence("F8"),win)
         self.shortcut.activated.connect(self.settings_menu)
+        from PyQt6.QtCore import QEvent
+        self.grabGesture(Qt.GestureType.PinchGesture)
         self.projects = None
         self.reminders = QTimer(self)
         self.reminders.timeout.connect(self.check_reminders)
@@ -282,6 +284,10 @@ class Stage(QWidget):
                     "stop hand gestures","turn off hand gestures","stop desktop gestures","turn off camera","close camera"):
                 self.air.stop()
                 return
+            if command.removeprefix("jarvis, ").removeprefix("jarvis ")=="stop pilot":
+                if self.projects:
+                    self.projects.stop.set()
+                return
             if command in ("jarvis, open pilot", "jarvis open pilot", "open pilot", "pilot mode"):
                 if self.win._ready and self.win._lock_screen.isHidden() and self.win._overlay is None:
                     widget=getattr(self.win,"compact",None)
@@ -289,8 +295,8 @@ class Stage(QWidget):
                         widget.restore()
                     self.open_projects()
                     if self.projects:
-                        self.projects.operation.setCurrentText("Pilot on")
-                        self.projects.state.setText("Review desktop control with Run…")
+                        self.projects.operation.setCurrentText("Pilot routine")
+                        self.projects.state.setText("Enter actions in the editor, one per line. Review with Run…")
                 return
             mode=view_command(msg[4:])
             compact = getattr(self.win, "compact", None)
@@ -371,6 +377,16 @@ class Stage(QWidget):
                 self.air.toggle()
                 return
         super().keyPressEvent(event)
+
+    def event(self,event):
+        from PyQt6.QtCore import QEvent
+        if event.type()==QEvent.Type.Gesture and getattr(self,'mode',None)=='orb':
+            pinch=event.gesture(Qt.GestureType.PinchGesture)
+            if pinch:
+                self.orb.zoom=max(.4,min(1.8,self.orb.zoom*pinch.scaleFactor()))
+                event.accept(pinch)
+                return True
+        return super().event(event)
 
     def mousePressEvent(self,event):
         self.settings_popup.hide()

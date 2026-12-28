@@ -71,7 +71,7 @@ jobs:
         run: |
           python -m pip install numpy fastapi httpx
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          python -m unittest test_jarvis test_console_lite test_companion test_offline test_projects test_integrations test_air test_lab_sites
+          python -m unittest test_jarvis test_console_lite test_companion test_offline test_projects test_integrations test_native test_air test_lab_sites
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cd online/mark-science-lab
           python -m unittest discover -s tests

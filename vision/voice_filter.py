@@ -4,9 +4,9 @@ import math
 import time
 import numpy as np
 if __package__:
-    from . import project_hub as hub
+    from . import speaker
 else:
-    import project_hub as hub
+    import speaker
 
 
 class Sentence:
@@ -37,10 +37,8 @@ class Sentence:
 
 
 def matches(raw):
-    reply = hub.request(hub.ULTRON, '/v1/ultron/voice/check?rate=16000', raw)
-    score = reply.get('score')
-    # OpenUltron also returns owner=true with score=null when not enrolled.
-    return reply.get('owner') is True and type(score) in (int,float) and math.isfinite(score)
+    score = speaker.score(np.frombuffer(raw, dtype='<i2').astype('f') / 32768)
+    return score is not None and math.isfinite(score) and score >= speaker.THRESHOLD
 
 
 def install(main):
@@ -74,7 +72,7 @@ def install(main):
                     ok = False
                 if not ok:
                     if time.monotonic()-last_note > 8:
-                        self.ui.write_log("ERR: Voice not verified. Check OpenUltron enrollment and connection.")
+                        self.ui.write_log("ERR: Voice not verified. Check local enrollment in Projects.")
                         last_note = time.monotonic()
                     continue
                 # A trailing pause lets server VAD end a turn after push-to-talk.

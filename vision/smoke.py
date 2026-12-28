@@ -115,8 +115,20 @@ def check():
         reopened._content_sig.emit("BACKGROUND TASK","Finished")
         QTest.qWait(400)
         assert reopened.stage.isVisible() and reopened.engine_widgets.isHidden()
+        reopened.stage.log("You: Jarvis, open pilot.")
+        projects=reopened.stage.projects
+        assert projects.isVisible() and projects.operation.currentText()=="Pilot routine"
+        projects.editor.setPlainText("Check local handoff")
+        projects.add("Task")
+        with patch("project_hub.request",side_effect=AssertionError("Unexpected service call")):
+            projects.review()
+            for _ in range(200):
+                QTest.qWait(10)
+                if not projects.busy:break
+            assert "Planner" in projects.output.toPlainText()
         reopened.close()
         QTest.qWait(120)
+        assert not projects.isVisible()
         compact = reopened.compact
         assert compact.isVisible() and reopened.isHidden()
         assert not compact.windowFlags() & Qt.WindowType.WindowStaysOnTopHint

@@ -3,7 +3,11 @@ import json
 import os
 import operations as ops
 import time
-import uuid
+import native_workspace as native
+import native_pilot
+import panels
+import speaker
+from threading import Event
 from PyQt6.QtWidgets import QFileDialog, QInputDialog, QApplication
 from PyQt6.QtCore import QUrl
 from PyQt6.QtGui import QDesktopServices
@@ -22,10 +26,11 @@ class Projects(QDialog):
 
     def __init__(self, stage):
         super().__init__(stage)
-        self.session_id = 'jarvis-'+uuid.uuid4().hex
+        self.stop = Event()
         self.stage=stage
         self.busy=False
         self.store = hub.Notebook()
+        self.desk = native.Desk(self.store)
         self.setWindowTitle('JARVIS    /    Projects')
         self.resize(850, 640)
         self.apply_theme(stage)
@@ -46,13 +51,13 @@ class Projects(QDialog):
 
         self.project = QComboBox()
         self.project.setEditable(True)
-        self.project.addItems(self.store.projects() or ['Personal'])
+        self.project.addItems(sorted(set(self.store.projects()) | {r["project"] for r in self.store.query("SELECT DISTINCT project FROM prefs")}) or ['Personal'])
         self.project.lineEdit().setMaxLength(64)
         self.project.setMinimumWidth(190)
         self.query = QLineEdit()
-        self.query.setPlaceholderText('Filter locally, or search connected services')
+        self.query.setPlaceholderText('Filter notes or search project records')
         self.query.setMaxLength(500)
-        self.find = button('Search services', self.find_remote)
+        self.find = button('Search project', self.search)
         row(QLabel('Project'), self.project, self.query, self.find)
         self.items = QListWidget()
         self.detail = QPlainTextEdit()
@@ -67,25 +72,29 @@ class Projects(QDialog):
         row(self.editor, button('Save note', lambda: self.add('Note')),
             button('Add task', lambda: self.add('Task')))
         self.target = QComboBox()
-        self.target.addItems(hub.SEND)
+        self.target.addItems(['Local · Research + plan + review','Gemini · Team']+['Gemini · '+role for role in native.ROLES])
         self.agent = QLineEdit()
-        self.agent.setPlaceholderText('Agent ID for task or handoff')
-        self.dispatch = button('Review selected entry…', self.review)
+        self.agent.setPlaceholderText('Optional team, e.g. @Planner @Reviewer')
+        self.dispatch = button('Run selected entry…', self.review)
         row(self.target, self.agent, self.dispatch)
+        row(button('Business',lambda:panels.modules(self)),button('Map',lambda:panels.graph(self)),
+            button('Team',lambda:panels.graph(self,True)),button('Review inbox',self.inbox),
+            button('Import',self.ingest),button('Console',lambda:panels.terminal(self)))
         self.operation = QComboBox()
-        self.operation.addItems(['Unfinished work','Sync selected task','Dispatch to two agents','Remind once',
-            'Daily reminder','Remove reminder','Repository overview','Python tests','GitHub checks',
-            'GitHub PRs','Codex draft','Codex draft + repair','Brief Claude','Brief ChatGPT','Pilot on','Pilot instruction','Pilot off'])
+        self.operation.addItems(['Unfinished work','Remind once','Daily reminder','Remove reminder',
+            'Project daily limit','Set up Voice ID','Record Voice ID','Forget Voice ID',
+            'Pilot routine','Save Pilot routine','Load Pilot routine','Repository overview','Python tests',
+            'GitHub checks','GitHub PRs','Codex draft','Codex draft + repair','Brief Claude','Brief ChatGPT'])
         self.perform = button('Run…',self.operate)
         row(QLabel('Actions'),self.operation,self.perform)
         self.source = QComboBox()
-        self.source.addItems(hub.READS)
-        self.source.addItem('OpenUltron · tasks for agent')
+        self.source.addItems(['Dashboard','Needs review','Agent history','Selected thread','Coverage','Recently learned',
+            'Business report','Activity','Models and skills','Voice status','Digest history'])
         self.fetch = button('Refresh', self.read)
-        row(self.source, self.fetch)
+        row(self.source, self.fetch,button('Save digest',self.digest),button('Stop Pilot',self.stop.set))
         self.output = QPlainTextEdit()
         self.output.setReadOnly(True)
-        self.output.setPlaceholderText('Service results appear here. Select text to copy it into a new local note.')
+        self.output.setPlaceholderText('Results appear here. Your project stays on this device unless you approve sharing.')
         root.addWidget(self.output)
         self.state = QLabel()
         self.state.setTextFormat(Qt.TextFormat.PlainText)
@@ -96,9 +105,14 @@ class Projects(QDialog):
         self.query.textChanged.connect(lambda: self.guard(self.refresh))
         self.finished_work.connect(self.complete)
         self.refresh()
-        connected = self.configured()
-        self.state.setText('Configured: ' + ', '.join(connected) if connected else
-                           'Local only. See PROJECTS.md to connect Demarly, FounderOS or OpenUltron.')
+        self.state.setText('Local workspace  ·  Add [[Note title]] to connect a note to the map.')
+
+    def hideEvent(self,event):
+        self.stop.set()
+        for dialog in self.findChildren(QDialog, options=Qt.FindChildOption.FindDirectChildrenOnly):
+            if dialog.isVisible():
+                dialog.close()
+        super().hideEvent(event)
 
     def apply_theme(self, stage):
         _, tint, cool = glass.TINTS[stage.tint]
@@ -112,8 +126,14 @@ class Projects(QDialog):
             QListWidget::item:selected {background:#493774}
         """.replace("GLASS",glass.QColor(tint).darker(350).name()).replace("DEEP",glass.QColor(cool).darker(420).name()))
 
-    def configured(self):
-        return [s for s in hub.SERVICES if os.getenv(hub.key(s) + '_URL')]
+    def name(self):
+        name=self.project.currentText().strip()
+        if not name:
+            raise ValueError('Choose a project first.')
+        if self.project.findText(name)<0:
+            self.store.query("INSERT OR IGNORE INTO prefs VALUES(?, 'created', 'true')",(name,))
+            self.project.addItem(name)
+        return name
 
     def guard(self, fn):
         try:
@@ -165,17 +185,17 @@ class Projects(QDialog):
         self.busy=True
         for b in (self.dispatch, self.fetch, self.find, self.perform):
             b.setEnabled(False)
-        self.state.setText('Waiting for service…')
+        self.state.setText('Working…')
         self.output.clear()
 
         def run():
             try:
                 result = json.dumps(operation(), indent=2, ensure_ascii=False)
-                message = 'Response received. Submitted work may still be pending.'
+                message = 'Finished. Review specialist results in the inbox.'
             except (RuntimeError,ValueError) as exc:
                 message, result = str(exc), ''
             except Exception:
-                message, result = 'Service unavailable or response invalid. Check PROJECTS.md.', ''
+                message, result = 'Could not finish. Check device permissions and PROJECTS.md.', ''
             self.finished_work.emit(message, result[:48000] + ('\n[Display truncated]' if len(result)>48000 else ''))
         Thread(target=run, daemon=True).start()
 
@@ -189,24 +209,69 @@ class Projects(QDialog):
             b.setEnabled(True)
         self.guard(self.refresh)
 
+    def dashboard(self,p):
+        return {'entries':self.store.query("SELECT state,count(*) AS total FROM records WHERE project=? GROUP BY state",(p,)),
+            'specialists':self.store.query("SELECT engine,state,count(*) AS total FROM work WHERE project=? GROUP BY engine,state",(p,)),
+            'Gemini requests today':self.store.query("SELECT count(*) AS n FROM work WHERE project=? AND engine='Gemini' AND started>=?",(p,native.now()[:10]))[0]['n'],
+            'daily limit':self.desk.get(p,'limit',10),'business':self.desk.metrics(p)}
+
     def read(self):
-        source = self.source.currentText()
-        if source in hub.READS:
-            service, route = hub.READS[source]
-        else:
-            service = hub.ULTRON
-            route = '/v1/managed-agents/' + hub.agent_id(self.agent.text().strip()) + '/tasks'
-        hub.endpoint(service)
-        self.start(lambda: hub.request(service, route))
+        p=self.name()
+        source=self.source.currentText()
+        if source=='Selected thread':
+            ticket=self.selected()['id']
+            return self.start(lambda:self.desk.history(p,ticket))
+        actions={'Dashboard':lambda:self.dashboard(p),
+            'Agent history':lambda:self.desk.history(p),
+            'Needs review':lambda:self.store.query("SELECT * FROM work WHERE project=? AND state IN ('Review','Failed','Running') ORDER BY rowid DESC LIMIT 100",(p,)),
+            'Coverage':lambda:self.desk.graph(p),
+            'Recently learned':lambda:self.store.entries(p)[:20],
+            'Business report':lambda:self.desk.metrics(p),
+            'Voice status':lambda:{'enrolled':speaker.PRINT.exists(),'model downloaded':speaker.MODEL.exists(),'restart required after changes':True},
+            'Models and skills':lambda:{'local':'Retrieval, checklist, missing references, metrics','Gemini':native.ROLES,'Pilot':list(native_pilot.KEYS)+['move X Y','click X Y','type TEXT','scroll N']},
+            'Activity':lambda:self.store.query('SELECT * FROM journal WHERE project=? ORDER BY rowid DESC LIMIT 80',(p,)),
+            'Digest history':lambda:self.store.query("SELECT * FROM journal WHERE project=? AND event='Digest' ORDER BY rowid DESC LIMIT 30",(p,))}
+        self.start(actions[source])
 
-    def find_remote(self):
-        services, term = self.configured(), self.query.text().strip()
-        if not services or not term:
-            raise ValueError('Enter a search and configure at least one service.')
-        if not self.approve('Search ' + ', '.join(services), term):
+    def digest(self):
+        p=self.name()
+        body=json.dumps(self.dashboard(p),ensure_ascii=False,indent=2)
+        self.desk.log(p,'Digest',body)
+        self.output.setPlainText(body)
+
+    def inbox(self):
+        p=self.name()
+        rows=self.store.query("SELECT * FROM work WHERE project=? AND state='Review' ORDER BY rowid DESC",(p,))
+        if not rows:
+            self.state.setText('No pending results.')
             return
+        labels=[r['role']+' · '+r['started']+' · '+r['id'][:8] for r in rows]
+        selected,ok=QInputDialog.getItem(self,'Review','Choose a proposal',labels,0,False)
+        if not ok:return
+        r=rows[labels.index(selected)]
+        box=QMessageBox(self)
+        box.setTextFormat(Qt.TextFormat.PlainText)
+        box.setText('Save this result to project knowledge? No discards the proposal. Cancel leaves it pending.')
+        box.setInformativeText(r['result'][:400])
+        box.setDetailedText(r['result'])
+        btn=QMessageBox.StandardButton
+        box.setStandardButtons(btn.Yes|btn.No|btn.Cancel)
+        box.setDefaultButton(btn.Cancel)
+        answer=box.exec()
+        if answer in (btn.Yes,btn.No):
+            self.desk.decide(p,r['id'],answer==btn.Yes)
+            self.refresh()
 
-        self.start(lambda: ops.parallel({s:lambda s=s:hub.search(s,term) for s in services}))
+    def search(self):
+        p=self.name()
+        term=self.query.text().strip()
+        if not term:raise ValueError('Enter a search term.')
+        self.start(lambda:self.desk.find(p,term))
+
+    def ingest(self):
+        p=self.name()
+        path,_=QFileDialog.getOpenFileName(self,'Import local text', '', 'Documents (*.txt *.csv *.md *.pdf *.json)')
+        if path:self.start(lambda:self.desk.ingest(p,path))
 
     def reload(self):
         current = self.project.currentText()
@@ -225,19 +290,47 @@ class Projects(QDialog):
         action=self.operation.currentText()
         if action=='Unfinished work':
             return self.start(lambda:ops.recover(self.store))
-        if action.startswith('Pilot'):
-            hub.endpoint(hub.ULTRON)
-            if action=='Pilot off':
-                return self.start(lambda:ops.pilot_switch(False))
-            if action=='Pilot on':
-                if self.approve('Enable OpenUltron desktop control?', 'Actions can move your mouse. Press Escape twice in OpenUltron to stop.'):
-                    self.start(lambda:ops.pilot_switch(True))
+        p=self.name()
+        if action=='Project daily limit':
+            value,ok=QInputDialog.getInt(self,'Gemini','Maximum specialist requests per UTC day',self.desk.get(p,'limit',10),0,500)
+            if ok:self.desk.put(p,'limit',value)
+            return
+        if action=='Set up Voice ID':
+            if self.approve('Download WeSpeaker and prepare local inference?', 'Downloads a checksum-verified model and ONNX runtime into your profile. No recordings are uploaded.'):
+                self.start(lambda:(speaker.setup() or 'Ready. Mute Live and choose Record Voice ID.'))
+            return
+        if action=='Record Voice ID':
+            if not self.stage.win._muted:
+                raise ValueError('Mute Live first so your enrollment stays local.')
+            if not speaker.MODEL.exists():
+                raise ValueError('Choose Set up Voice ID first.')
+            if self.approve('Record 15 seconds on your default microphone?', 'Keep Live muted. Speak continuously after Yes. Three five-second samples produce a local voiceprint. This replaces any previous print. Quit and relaunch afterwards.'):
+                self.start(speaker.record)
+            return
+        if action=='Forget Voice ID':
+            if self.approve('Remove your local voiceprint?', 'Quit and restart afterwards. Remove JARVIS_VOICE_ID=1 if previously forced.'):
+                speaker.forget()
+                self.state.setText('Voiceprint removed. Quit and restart.')
+            return
+        if 'Pilot' in action:
+            routines=self.desk.get(p,'routines',{})
+            if action.startswith('Load'):
+                if not routines:raise ValueError('Save a routine first.')
+                name,ok=QInputDialog.getItem(self,'Routines','Load into editor',list(routines),0,False)
+                if ok:self.editor.setPlainText(routines[name])
                 return
             text=self.editor.toPlainText().strip()
-            if not 1<=len(text)<=1200:
-                raise ValueError('Enter a Pilot instruction in the note editor first (1–1200 characters).')
-            if self.approve('Ask OpenUltron to act on your computer?',text):
-                self.start(lambda:ops.pilot_command(text,self.session_id))
+            steps=native_pilot.parse(text)
+            if action.startswith('Save'):
+                name,ok=QInputDialog.getText(self,'Save Pilot routine','Routine name')
+                if ok and name.strip():
+                    routines[name]=text
+                    self.desk.put(p,'routines',routines)
+                return
+            if self.approve('Run these actions in 3 seconds? Focus the intended app.',text+'\nActions target the active window. Hold Escape on Windows or move to a screen corner to abort.'):
+                self.stop.clear()
+                self.desk.log(p,'Pilot','Approved '+str(len(steps))+' steps')
+                self.start(lambda:native_pilot.run(steps,self.stop))
             return
         if action in ('Repository overview','Python tests','GitHub checks','GitHub PRs'):
             path=QFileDialog.getExistingDirectory(self,'Choose a trusted Git project root')
@@ -250,15 +343,6 @@ class Projects(QDialog):
                 self.start(lambda:ops.verify_repo(path,action))
             return
         row=self.selected()
-        if action=='Sync selected task':
-            return self.start(lambda:ops.status(self.store,row))
-        if action=='Dispatch to two agents':
-            agents=ops.targets(self.agent.text().strip())
-            if row['state']!='Open':
-                raise ValueError('Choose an open local task.')
-            if self.approve('Delegate to both agents? Each service can start work.',json.dumps(agents)+'\n'+row['project']+'\n'+row['body']):
-                self.start(lambda:ops.delegate(self.store,row,agents))
-            return
         if action.startswith('Codex draft'):
             import coding_session as coding
             folder=QFileDialog.getExistingDirectory(self,'Choose a trusted Python repository')
@@ -310,11 +394,18 @@ class Projects(QDialog):
         return box.exec() == QMessageBox.StandardButton.Yes
 
     def review(self):
-        r, target = self.selected(), self.target.currentText()
-        if r['state'] not in ('Open', 'Saved'):
-            raise ValueError('Choose a saved note or open local task.')
-        agent = self.agent.text().strip() if target in (hub.SEND[0], hub.SEND[3]) else ''
-        service, route, data = hub.submission(target, r['project'], r['body'], agent, r['id'])
-        url = hub.endpoint(service).geturl().rstrip('/') + route
-        if self.approve('Send to ' + url + '? An agent may start work.', json.dumps(data, indent=2, ensure_ascii=False)):
-            self.start(lambda: self.store.send(r['id'], target, agent))
+        row=self.selected()
+        target=self.target.currentText()
+        model=target.startswith('Gemini')
+        roles=['Research','Planner','Reviewer']
+        if model and not target.endswith('Team'):
+            roles=[target.split(' · ')[1]]
+        if self.agent.text().strip():
+            names={k.lower():k for k in native.ROLES}
+            roles=[names.get(t.lstrip('@').lower()) for t in self.agent.text().replace(',',' ').split()]
+            if not roles or None in roles:raise ValueError('Choose from '+', '.join(native.ROLES))
+        brief=self.desk.prepare(row)
+        if model and not self.approve('Share this brief with Gemini for '+', '.join(roles)+'?',
+                                      json.dumps(brief,ensure_ascii=False,indent=2)):
+            return
+        self.start(lambda:self.desk.run(row,roles,brief,model))

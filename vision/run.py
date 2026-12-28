@@ -6,7 +6,8 @@ import os
 if __name__ == "__main__":
     sys.path.insert(0, str(Path.cwd()))
     import main
-    if os.getenv("JARVIS_VOICE_ID")=="1":
+    import speaker
+    if speaker.PRINT.exists() or os.getenv("JARVIS_VOICE_ID")=="1":
         import voice_filter
         voice_filter.install(main)
     import ui

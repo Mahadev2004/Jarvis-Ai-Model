@@ -39,7 +39,7 @@ class Integrations(TestCase):
 
     def test_voice_confidence_required(self):
         for score,owner,ok in [(None,True,False),(.19,False,False),(.72,True,True)]:
-            with patch.object(hub,'request',return_value={'score':score,'owner':owner}):
+            with patch.object(vf.speaker,'score',return_value=score):
                 self.assertIs(vf.matches(b'test'),ok)
 
     def test_voice_async(self):
