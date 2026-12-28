@@ -89,3 +89,27 @@ class Native(unittest.TestCase):
             self.db.change(self.row['id'],'Done')
             self.assertFalse(native.run_due(self.db,1999999))
         self.assertEqual(len(self.d.history('p')),3)
+
+    def test_local_mcp(self):
+        from vision.project_mcp import issue,Session
+        token=issue(self.d,'p','helper')
+        client=Session(self.d,'p','helper',token)
+        def call(name,**args):
+            return client.respond({'jsonrpc':'2.0','id':1,'method':'tools/call','params':{'name':name,'arguments':args}})['result']
+        self.assertNotIn('secret',str(call('search',query='Alpha')))
+        self.assertIn('Check',str(call('open_tasks')))
+        self.assertIn('pending human review',str(call('propose',text='idea')))
+        self.assertEqual(len(self.db.entries('p')),2)
+        self.assertEqual(self.d.history('p')[0]['state'],'Review')
+        issue(self.d,'p','helper')
+        self.assertTrue(call('open_tasks')['isError'])
+
+    def test_providers(self):
+        for name,(prefix,url) in native.PROVIDERS.items():
+            with patch.dict('os.environ',{prefix+'_API_KEY':'dummy','JARVIS_'+prefix+'_MODEL':'example'}),patch('httpx.post') as post:
+                post.return_value.json.return_value={'content':[{'type':'text','text':'yes'}],'choices':[{'message':{'content':'yes'}}]}
+                result=self.d.run(self.row,['Reviewer'],{},name)
+                self.assertEqual(result,{'Reviewer':'yes'})
+                self.assertEqual(post.call_args.args[0],url)
+                self.assertFalse(post.call_args.kwargs['follow_redirects'])
+                self.assertNotIn('dummy',str(self.d.history('p')))

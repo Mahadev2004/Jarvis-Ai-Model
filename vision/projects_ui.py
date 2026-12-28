@@ -73,6 +73,8 @@ class Projects(QDialog):
             button('Add task', lambda: self.add('Task')))
         self.target = QComboBox()
         self.target.addItems(['Local · Research + plan + review','Gemini · Team']+['Gemini · '+role for role in native.ROLES])
+        for provider in native.configured():
+            self.target.addItem(provider+' · Team')
         self.agent = QLineEdit()
         self.agent.setPlaceholderText('Optional team, e.g. @Planner @Reviewer')
         self.dispatch = button('Run selected entry…', self.review)
@@ -82,7 +84,7 @@ class Projects(QDialog):
             button('Import',self.ingest),button('Console',lambda:panels.terminal(self)))
         self.operation = QComboBox()
         self.operation.addItems(['Unfinished work','Remind once','Daily reminder','Remove reminder',
-            'Daily local team','Stop daily team','Project daily limit','Set up Voice ID','Record Voice ID','Forget Voice ID',
+            'Connect local agent','Revoke local agent','Daily local team','Stop daily team','Project daily limit','Set up Voice ID','Record Voice ID','Forget Voice ID',
             'Pilot routine','Save Pilot routine','Load Pilot routine','Repository overview','Python tests',
             'GitHub checks','GitHub PRs','Codex draft','Codex draft + repair','Brief Claude','Brief ChatGPT'])
         self.perform = button('Run…',self.operate)
@@ -212,7 +214,7 @@ class Projects(QDialog):
     def dashboard(self,p):
         return {'entries':self.store.query("SELECT state,count(*) AS total FROM records WHERE project=? GROUP BY state",(p,)),
             'specialists':self.store.query("SELECT engine,state,count(*) AS total FROM work WHERE project=? GROUP BY engine,state",(p,)),
-            'Gemini requests today':self.store.query("SELECT count(*) AS n FROM work WHERE project=? AND engine='Gemini' AND started>=?",(p,native.now()[:10]))[0]['n'],
+            'Cloud requests today':self.store.query("SELECT count(*) AS n FROM work WHERE project=? AND engine NOT IN ('Local','MCP') AND started>=?",(p,native.now()[:10]))[0]['n'],
             'daily limit':self.desk.get(p,'limit',10),'business':self.desk.metrics(p)}
 
     def read(self):
@@ -228,7 +230,7 @@ class Projects(QDialog):
             'Recently learned':lambda:self.store.entries(p)[:20],
             'Business report':lambda:self.desk.metrics(p),
             'Voice status':lambda:{'enrolled':speaker.PRINT.exists(),'model downloaded':speaker.MODEL.exists(),'restart required after changes':True},
-            'Models and skills':lambda:{'local':'Retrieval, checklist, missing references, metrics','Gemini':native.ROLES,'Pilot':list(native_pilot.KEYS)+['move X Y','click X Y','type TEXT','scroll N']},
+            'Models and skills':lambda:{'local':'Retrieval, checklist, missing references, metrics','Gemini':native.ROLES,'other configured models':native.configured(),'Pilot':list(native_pilot.KEYS)+['move X Y','click X Y','type TEXT','scroll N']},
             'Activity':lambda:self.store.query('SELECT * FROM journal WHERE project=? ORDER BY rowid DESC LIMIT 80',(p,)),
             'Digest history':lambda:self.store.query("SELECT * FROM journal WHERE project=? AND event='Digest' ORDER BY rowid DESC LIMIT 30",(p,))}
         self.start(actions[source])
@@ -291,8 +293,39 @@ class Projects(QDialog):
         if action=='Unfinished work':
             return self.start(lambda:ops.recover(self.store))
         p=self.name()
+        if action in ('Connect local agent','Revoke local agent'):
+            import project_mcp
+            import sys
+            from pathlib import Path
+            if action.startswith('Revoke'):
+                names=[r['name'][6:] for r in self.store.query("SELECT name FROM prefs WHERE project=? AND name LIKE 'agent/%'",(p,))]
+                if not names:raise ValueError('No local agents configured.')
+                name,ok=QInputDialog.getItem(self,'Revoke','Agent',names,0,False)
+                if ok:
+                    self.store.query('DELETE FROM prefs WHERE project=? AND name=?',(p,'agent/'+name))
+                    self.state.setText('Agent access revoked.')
+                return
+            name,ok=QInputDialog.getText(self,'Agent','Unique agent name, letters and numbers only')
+            if not ok:return
+            if not name.isalnum() or len(name)>32:raise ValueError('Use 1–32 letters or numbers.')
+            if not self.approve('Create local MCP access for '+name+'?', 'This client can search all project notes, tasks and business records in '+p+' and propose new notes. Your client may share them with its provider. Replaces any previous grant for this agent. A secret configuration will be displayed once.'):
+                return
+            token=project_mcp.issue(self.desk,p,name)
+            config={'mcpServers':{name:{'command':sys.executable,'args':['-X','utf8',str(Path(project_mcp.__file__).resolve()),p,name],'env':{'JARVIS_PROJECT_TOKEN':token}}}}
+            box=QDialog(self)
+            box.setWindowTitle('Private configuration · copy into your local MCP client')
+            layout=QVBoxLayout(box)
+            value=QPlainTextEdit()
+            value.setReadOnly(True)
+            value.setPlainText(json.dumps(config,indent=2,ensure_ascii=False))
+            layout.addWidget(value)
+            box.resize(660,360)
+            box.exec()
+            value.clear()
+            box.deleteLater()
+            return
         if action=='Project daily limit':
-            value,ok=QInputDialog.getInt(self,'Gemini','Maximum specialist requests per UTC day',self.desk.get(p,'limit',10),0,500)
+            value,ok=QInputDialog.getInt(self,'Cloud models','Maximum specialist requests per UTC day',self.desk.get(p,'limit',10),0,500)
             if ok:self.desk.put(p,'limit',value)
             return
         if action=='Set up Voice ID':
@@ -407,7 +440,7 @@ class Projects(QDialog):
     def review(self):
         row=self.selected()
         target=self.target.currentText()
-        model=target.startswith('Gemini')
+        model=False if target.startswith('Local') else target.split(' · ')[0]
         roles=['Research','Planner','Reviewer']
         if model and not target.endswith('Team'):
             roles=[target.split(' · ')[1]]
@@ -416,7 +449,7 @@ class Projects(QDialog):
             roles=[names.get(t.lstrip('@').lower()) for t in self.agent.text().replace(',',' ').split()]
             if not roles or None in roles:raise ValueError('Choose from '+', '.join(native.ROLES))
         brief=self.desk.prepare(row)
-        if model and not self.approve('Share this brief with Gemini for '+', '.join(roles)+'?',
+        if model and not self.approve('Share this brief with '+model+' '+native.configured().get(model,'')+' for '+', '.join(roles)+'?',
                                       json.dumps(brief,ensure_ascii=False,indent=2)):
             return
         self.start(lambda:self.desk.run(row,roles,brief,model))
