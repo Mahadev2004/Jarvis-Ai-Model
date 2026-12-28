@@ -72,10 +72,8 @@ def setup(ui,page,row,btn):
         ui.output.setPlainText('Registered workflows · '+', '.join(hooks))
     def show():
         d=tools.Desk(ui.jobs.db)
-        info={k:tools.executable(k,d.settings) or 'Choose executable' for k in tools.APPS}
-        info.update({'Selected Ollama model':d.settings.get('model'),'Claude integration':d.settings.get('registration'),
-            'Search locations':list(map(str,d.roots())),'Save to':str(d.folder()),'Workflows':list(d.settings.get('hooks',{}))})
-        ui.output.setPlainText(json.dumps(info,indent=2,ensure_ascii=False))
+        ui.begin(lambda:tools.status(d,True)+'\n'+json.dumps({'Search locations':list(map(str,d.roots())),
+            'Save to':str(d.folder()),'Workflows':list(d.settings.get('hooks',{}))},indent=2,ensure_ascii=False))
     def save_selected():
         job=ui.selected()
         if job['state']!='Done' or not job['result']:raise ValueError('Select a completed job on the Tasks tab.')
@@ -88,7 +86,7 @@ def setup(ui,page,row,btn):
     def submit():
         req=tools.command(ui.local_input.text())
         if not req:raise ValueError('Try one of the examples in PERSONAL.md.')
-        if req['format']!='pdf':req['format']=ui.output_type.currentText()
+        if req.get('format')!='pdf':req['format']=ui.output_type.currentText()
         dispatch(ui,req)
     ui.local_input.returnPressed.connect(lambda:ui.safe(submit))
     row(tab,ui.local_input,btn('Run',submit))
@@ -113,6 +111,7 @@ def dispatch(ui,req):
 
 def install(main,stage):
     from core.action_loader import ActionRecord
+    tools.startup()
     discover=main.discover_actions
     def tool(parameters):
         if main.inputlock.held() or not stage.personal_allowed:return 'Device locked or not ready.'
@@ -133,7 +132,7 @@ def install(main,stage):
             original.handler=open_app
         registry._actions['jarvis_personal']=ActionRecord(name='jarvis_personal',tier='core',valid=True,
             description=('For explicit personal desktop requests use this instead of shell or other apps. Use discover_app with the exact spoken app name in text, including unfamiliar apps. Claude Pro is open_claude or brave_claude. Claude Code uses local Ollama. '
-            'open_agent launches the configured reverse engineering agent. Use learn_n8n for lessons, build_workflow for a manual local Ollama workflow, run_workflow for a named webhook. '
+            'check_tools rescans installed tools. select_agent selects a Claude integration by exact name. open_agent opens the reverse engineering agent with the full requested task in text. Use learn_n8n for lessons, build_workflow for a manual local Ollama workflow, run_workflow for a named webhook. '
             'For file commands text is a filename. generate_document drafts locally from a topic. save_document saves supplied text exactly. save_last saves the last local tool answer. '
             'For privacy never include passwords or tokens. Pilot opens the review screen only.'),
             parameters={'type':'OBJECT','properties':{'action':{'type':'STRING','enum':tools.TOOLS},

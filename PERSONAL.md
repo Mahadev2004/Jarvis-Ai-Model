@@ -2,7 +2,17 @@
 
 Launch the existing JARVIS Vision installation. Press **F10**, say “Jarvis, open personal”, or use **F9 → Personal**. X still puts the main window into its draggable widget. Closing the main window stops Pilot and hides the panels. The background event timer continues while JARVIS is running and unlocked.
 
-## First session on your laptop
+## Automatic discovery
+
+Vision and Classic start a background scan on launch. Say “Jarvis, check my local tools” to refresh or use F10 → Local tools → Setup status. A successful scan needs no setup wizard. It checks application locations, Claude Desktop in Windows Start apps, the Claude CLI, Ollama on loopback port 11434 and n8n on 5678. It does not start apps, run workflows or sign into accounts. Start Ollama if it is offline. Run the check again after installing tools.
+
+Explicit model choices take priority. Claude Code also looks for an installed model matching ANTHROPIC_MODEL or your Claude settings. Otherwise JARVIS chooses a small local model that fits available RAM, preferring tool support for Claude Code. During discovery it checks capabilities for up to 16 models. Missing metadata means compatibility is unknown. Models can still fail at runtime. Set a manual choice if needed.
+
+Say “ask my reverse engineering agent to describe my project structure”. JARVIS checks user registrations and up to 40 known Claude project folders under your home directory, or just the project you selected plus user registrations. A single likely name is proposed for local approval with the project and request. If uncertain, say “use Claude integration” followed by the exact name and approve the selection. For duplicate names, custom project locations or an unlisted integration, choose a trusted project in F10. Claude Code handles the interactive task and its own permissions. Registration alone does not prove a working connection.
+
+Say “run workflow” followed by the workflow name. Manual mappings take priority. With an existing N8N_API_KEY, JARVIS can also match a single active static POST webhook without authentication by workflow name among the first 100 workflows. Check the displayed path before approving.
+
+## Optional overrides and troubleshooting
 
 1. In **F10 → Local tools**, select **Setup status**. JARVIS checks the current computer, so you can do this before entering any paths. Use **Locate app** if your installation is in a custom location. Select trusted executables only.
 2. Select **Ollama model**. Choose an installed local model capable of tool use for Claude Code. This preference is shared by new local requests. The model list comes from Ollama on 127.0.0.1 port 11434. The update does not install or replace your models.

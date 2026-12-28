@@ -44,14 +44,39 @@ def pressure(s):
             or (s['gpu'] or 0)>=85 or (s['vram'] is not None and s['vram']<1100))
 
 
-def select_model(models,stats):
-    preferred=preferences().get('model') or os.getenv('JARVIS_OLLAMA_MODEL')
-    ordered=sorted(models,key=lambda m:(m['name']!=preferred,m.get('size',0)))
+CAPABILITIES={}
+
+
+def inspect_models(models):
+    # Metadata only, no inference, downloads or model loading.
+    try:
+        with httpx.Client(trust_env=False,timeout=2) as client:
+            for item in models[:16]:
+                key=(item['name'],item.get('digest'))
+                try:
+                    r=client.post(BASE+'/api/show',json={'model':item['name']})
+                    r.raise_for_status()
+                    caps=r.json().get('capabilities')
+                    if isinstance(caps,list) and caps:CAPABILITIES[key]=tuple(caps)
+                except (httpx.HTTPError,ValueError,AttributeError):continue
+    except (httpx.HTTPError,OSError):pass
+
+
+def select_model(models,stats,preferred=None,cli=False):
+    preferred=preferred or preferences().get('model') or os.getenv('JARVIS_OLLAMA_MODEL')
+    def capabilities(m):return CAPABILITIES.get((m['name'],m.get('digest')),())
+    ordered=sorted(models,key=lambda m:(m['name']!=preferred,cli and 'tools' not in capabilities(m),m.get('size',0)))
     for m in ordered:
         if preferred and m['name']!=preferred:continue
-        if 'embed' in m['name'].lower():continue
+        caps=capabilities(m)
+        if 'embed' in m['name'].lower() or (caps and 'completion' not in caps):continue
+        if cli and caps and 'tools' not in caps:continue
         if m.get('size',0)/2**30+1.5<stats['ram']:return m['name']
     return None
+
+
+def coding_task(task):
+    return re.search(r'\b(code|debug|refactor|design|reason|implementation|algorithm|architecture|python|analyse|analyze)\b',task,re.I)
 
 
 def choose(task,requested,stats,local,claude):
@@ -65,7 +90,7 @@ def choose(task,requested,stats,local,claude):
         return 'Claude Code',local
     if requested!='Auto':
         return requested,''
-    if re.search(r'\b(code|debug|refactor|design|reason|implementation|algorithm|architecture|python|analyse|analyze)\b',task,re.I) and claude and local and not pressure(stats):
+    if coding_task(task) and claude and local and not pressure(stats):
         return 'Claude Code',local
     if local and not pressure(stats):return 'Ollama',local
     raise ValueError('No local capacity. Queue for later or explicitly select Gemini.')
@@ -84,7 +109,12 @@ def preferences():
 
 def route(task,requested):
     stats=resources()
-    try:local=select_model(ollama_models(),stats)
+    try:
+        models=ollama_models()
+        preferred=preferences().get('model') or os.getenv('JARVIS_OLLAMA_MODEL')
+        cli=requested=='Claude Code' or (requested=='Auto' and coding_task(task) and tools_module().executable('Claude Code',preferences()))
+        if not preferred and cli:preferred=tools_module().cli_preference(models)
+        local=select_model(models,stats,preferred,bool(cli))
     except (httpx.HTTPError,ValueError,KeyError,OSError):local=None
     engine,model=choose(task,requested,stats,local,tools_module().executable('Claude Code',preferences()))
     return engine,model,stats

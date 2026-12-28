@@ -113,3 +113,61 @@ class VoiceTools(TestCase):
             finder.open_named('totally unknown & exit',self.desk,Mock())
             launch.assert_not_called()
         self.assertIsNone(d.command('open https://example.org'))
+
+class StartupDiscovery(TestCase):
+    def setUp(self):
+        temp=tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.home=Path(temp.name).resolve()
+        self.desk=d.Desk(Notebook(self.home/'db'),self.home)
+        env=patch.dict(os.environ,{'CLAUDE_CONFIG_DIR':str(self.home/'.claude'),'ANTHROPIC_MODEL':'local','JARVIS_OLLAMA_MODEL':''})
+        env.start()
+        self.addCleanup(env.stop)
+        self.project=self.home/'work'
+        self.project.mkdir()
+        (self.home/'.claude.json').write_text(json.dumps({'projects':{str(self.project):{'mcpServers':{'ghidra-mcp':{'token':'secret'}}}}}))
+        self.addCleanup(setattr,d,'_inventory',None)
+        d._inventory=None
+
+    def test_agent_approval(self):
+        with patch.object(d,'local_model',return_value='local'),patch.object(d,'claude_session') as launch:
+            self.assertEqual(d.agent_session(self.desk,lambda *a:False,'describe the project'),'Cancelled.')
+            launch.assert_not_called()
+            d.agent_session(self.desk,lambda *a:True,'describe the project')
+            settings,name,task=launch.call_args.args
+            self.assertEqual((settings['project'],name,task),(str(self.project),'MCP · ghidra-mcp','describe the project'))
+            self.assertNotIn('project',self.desk.settings)
+            (self.project/'.mcp.json').write_text('{"mcpServers":{"reverse-engineer":{}}}')
+            self.assertIn('No unique',d.agent_session(self.desk,lambda *a:True,''))
+            self.assertEqual(launch.call_count,1)
+
+    def test_offline(self):
+        with patch.object(p,'ollama_models',side_effect=OSError),patch.object(d,'n8n',side_effect=OSError),patch.object(d,'executable',return_value='installed'),patch('subprocess.Popen') as launch:
+            d.discover(self.desk)
+            report=d.status(self.desk)
+            self.assertIn('not responding',report)
+            self.assertIn('ghidra-mcp',report)
+            self.assertNotIn('secret',report)
+            launch.assert_not_called()
+
+    def test_preferences(self):
+        models=[{'name':'text'},{'name':'local:latest'},{'name':'other'}]
+        caps={('text',None):('completion',),('other',None):('completion','tools'),('local:latest',None):('completion','tools')}
+        with patch.dict(p.CAPABILITIES,caps),patch.object(p,'resources',return_value={'ram':9}),patch.object(p,'preferences',return_value={}):
+            self.assertEqual(d.local_model({},models,True),'local:latest')
+            self.assertEqual(d.local_model({'model':'other'},models,True),'other')
+            self.assertEqual(d.local_model({},models),'text')
+            self.assertRaises(ValueError,d.local_model,{},models[:1],True)
+
+    def test_webhooks(self):
+        item={'name':'My Notes','active':True,'nodes':[{'type':'n8n-nodes-base.webhook','parameters':{'httpMethod':'POST','path':'notes'}}]}
+        self.assertEqual(d.workflow_hooks([item]),{'my notes':'notes'})
+        self.assertEqual(d.workflow_hooks([item,item]),{})
+        self.assertEqual(d.workflow_hooks([dict(item,active=False)]),{})
+        item['nodes'][0]['parameters']['path']='../bad'
+        self.assertEqual(d.workflow_hooks([item]),{})
+
+    def test_commands(self):
+        self.assertEqual(d.command('Jarvis, check my local tools')['action'],'check_tools')
+        self.assertEqual(d.command('ask my reverse engineering agent to describe my project')['text'],'describe my project')
+        self.assertEqual(d.command('use Claude integration helper')['action'],'select_agent')

@@ -19,7 +19,7 @@ else:
 EXT=set('.txt .md .pdf .docx .xlsx .pptx .csv .png .jpeg .jpg .webp .gif .mp3 .wav .mp4 .mkv .mov .json .py .cpp .java .js .ts .css .tex .log'.split())
 SOURCE=set('.py .cpp .java .js .ts .css .tex .log .json'.split())
 APPS=['Brave','Claude','Claude Code','Reverse agent','n8n']
-TOOLS=['discover_app','open_claude','brave_claude','ask_claude_code','open_claude_code','open_agent','open_n8n','list_workflows',
+TOOLS=['check_tools','select_agent','discover_app','open_claude','brave_claude','ask_claude_code','open_claude_code','open_agent','open_n8n','list_workflows',
        'learn_n8n','build_workflow','run_workflow','list_models','use_model','ask_ollama','find_file',
        'open_file','read_locally','summarize_file','save_document','generate_document','open_last','save_last',
        'personal','pilot','automation','devices','accounts']
@@ -32,6 +32,9 @@ def command(text):
     raw=re.sub(r'^(?:(?:hey )?(?:jarvis|sakha)[, ]+)?(?:please )?','',text.strip(),flags=re.I).strip(' .!?')
     raw=re.sub(r'\bn (?:eight|8) n\b','n8n',raw,flags=re.I)
     pairs=[
+        ('check_tools',r'(?:check|detect|rescan|scan|refresh|show)(?: my)?(?: local)? (?:tools|setup|integrations)'),
+        ('select_agent',r'use claude integration'),
+        ('open_agent',r'(?:ask|use) (?:my )?reverse engineering agent(?: to)?'),
         ('brave_claude',r'(?:open |ask )?claude(?: pro)? (?:on|in) brave'),
         ('open_claude_code',r'(?:open|start|launch) claude code'),
         ('ask_claude_code',r'(?:ask|use) claude code(?: to)?'),
@@ -57,6 +60,7 @@ def command(text):
         m=re.fullmatch(pattern+r'(?:[,: ]+(.+))?',raw,flags=re.I)
         if m:
             arg=(m.group(1) or '').strip()
+            if key=='check_tools' and raw.lower().startswith('show'):return {'action':key,'cached':True}
             return {'action':key,'text':arg,'format':'pdf' if re.search(r'\bpdf\b',raw,re.I) else 'docx'}
     match=re.fullmatch(r'(?:open|launch|start) (?:the app |app |application )?(.{1,100})',raw,re.I)
     if match and norm(match[1]) not in ('projects','personal','automations','connected accounts','pilot','continuous pilot','settings','main window','the main window','youtube','camera','science lab','google','gmail'):
@@ -227,7 +231,7 @@ def local_env(model):
     return env
 
 
-def claude_session(settings,registration=''):
+def claude_session(settings,registration='',task=''):
     program=executable('Claude Code',settings)
     if not program:raise ValueError('Choose the Claude Code executable in Local tools.')
     root=settings.get('project') or str(Path.home())
@@ -239,7 +243,11 @@ def claude_session(settings,registration=''):
         if registration not in registrations(settings.get('project')):raise ValueError('Rescan Claude integrations in F10.')
         kind,name=registration.split(' · ',1)
         if kind=='Subagent':args.extend(['--agent',name])
-        else:args.append('Check whether the '+kind+' integration '+name+' is available. Explain its purpose and wait for my task.')
+        if task:
+            if os.name=='nt' and Path(program).suffix.lower() in ('.bat','.cmd'):
+                raise ValueError('Use the native Claude Code executable for task handoff.')
+            args.append('Use the '+kind+' integration '+name+' for this request. If unavailable, stop. Task: '+task)
+        elif kind!='Subagent':args.append('Check whether the '+kind+' integration '+name+' is available. Explain its purpose and wait for my task.')
     if sys.platform=='darwin':
         import shlex
         script='on run argv\n tell application "Terminal" to do script (item 1 of argv)\nend run'
@@ -248,15 +256,30 @@ def claude_session(settings,registration=''):
     else:subprocess.Popen(['x-terminal-emulator','-e',*args],cwd=root,env=env)
 
 
+def workflow_hooks(items):
+    hooks={}
+    for item in items:
+        if not item.get('active') or not item.get('name'):continue
+        for node in item.get('nodes') or []:
+            if node.get('disabled') or node.get('type')!='n8n-nodes-base.webhook':continue
+            params=node.get('parameters') or {}
+            path=params.get('path')
+            if (params.get('httpMethod')=='POST' and params.get('authentication','none')=='none'
+                    and isinstance(path,str) and re.fullmatch('[a-zA-Z0-9_-]{1,100}',path)):
+                hooks.setdefault(norm(item['name']),[]).append(path)
+    return {name:paths[0] for name,paths in hooks.items() if len(paths)==1}
+
+
 def n8n(path='',payload=None):
     import httpx
     url='http://127.0.0.1:5678/'
     with httpx.Client(timeout=25,trust_env=False,follow_redirects=False) as client:
-        if path=='workflows':
+        if path in ('workflows','available_hooks') and payload is None:
             key=os.environ.get('N8N_API_KEY')
             if not key:raise ValueError('Set N8N_API_KEY to list workflows. Opening the editor needs no API key.')
             r=client.get(url+'api/v1/workflows',headers={'X-N8N-API-KEY':key},params={'limit':100})
             r.raise_for_status()
+            if path=='available_hooks':return workflow_hooks(r.json()['data'])
             return [{'name':item['name'],'active':item.get('active')} for item in r.json()['data']]
         if payload is not None:
             if not re.fullmatch('[a-zA-Z0-9_-]{1,100}',path):raise ValueError('Select a registered local webhook.')
@@ -315,6 +338,146 @@ class Desk:
         return self.record(export(self.folder(),title,body,fmt))
 
 
+def personal_api():
+    if __package__:from . import personal
+    else:import personal
+    return personal
+
+
+def agent_options(settings,home):
+    """Only inspect known local Claude projects. Do not execute project code."""
+    home=Path(home).resolve()
+    project=settings.get('project')
+    choices=[(name,project or '') for name in registrations(project,home)]
+    if project:return choices
+    config=Path(os.getenv('CLAUDE_CONFIG_DIR') or home/'.claude')
+    for file in (home/'.claude.json',config/'.claude.json'):
+        try:
+            if file.is_symlink() or file.stat().st_size>16000000:continue
+            data=json.loads(file.read_text(encoding='utf-8-sig'))
+            projects=data.get('projects',{})
+            if not isinstance(projects,dict):continue
+        except (ValueError,AttributeError,OSError):continue
+        global_names={name for name,root in choices if not root}
+        for key in list(projects)[-40:]:
+            try:
+                path=Path(key)
+                if not path.is_absolute() or path.anchor!=home.anchor or home not in path.parents:continue
+                path=path.resolve()
+                if home not in path.parents or not path.is_dir():continue
+                for name in registrations(path,home):
+                    item=(name,str(path))
+                    if name not in global_names and item not in choices:choices.append(item)
+            except (OSError,ValueError,RuntimeError):continue
+    return choices
+
+
+def matches_agent(options):
+    return [(name,path) for name,path in options if re.search(
+        r'reverse[ ._-]*(?:eng|agent|mcp)|ghidra|binary[ ._-]*ninja|radare2|(?:^|[ ._-])(?:ida(?:pro)?|r2|re)[ ._-]*mcp|decompil',
+        name,re.I)]
+
+
+def local_model(settings,models=None,cli=False):
+    p=personal_api()
+    if models is None:models=p.ollama_models()
+    selected=settings.get('model') or os.getenv('JARVIS_OLLAMA_MODEL')
+    if cli and not selected:
+        selected=cli_preference(models)
+    chosen=p.select_model(models,p.resources(),selected,cli)
+    if not chosen:raise ValueError('No suitable local model. Check Ollama, available memory and your model choice.')
+    return chosen
+
+
+def cli_preference(models):
+    # Only accept names present in the local inventory.
+    config=Path(os.getenv('CLAUDE_CONFIG_DIR') or Path.home()/'.claude')/'settings.json'
+    candidates=[os.getenv('ANTHROPIC_MODEL')]
+    try:
+        if not config.is_symlink() and config.stat().st_size<1000000:
+            data=json.loads(config.read_text(encoding='utf-8-sig'))
+            candidates.extend([data.get('env',{}).get('ANTHROPIC_MODEL'),data.get('model')])
+    except (AttributeError,ValueError,OSError):pass
+    for name in candidates:
+        if not isinstance(name,str):continue
+        for item in models:
+            if item['name'] in (name,name+':latest') and 'embed' not in name.lower():return item['name']
+    return None
+
+
+_inventory=None
+def discover(desk):
+    global _inventory
+    settings=desk.settings
+    apps={name:bool(executable(name,settings)) for name in ('Claude','Claude Code','Brave','n8n')}
+    try:
+        if not apps['Claude'] and os.name=='nt':
+            if __package__:from . import app_finder
+            else:import app_finder
+            apps['Claude']=any(norm(item.name) in ('claude','claude desktop') and item.kind=='Start'
+                               for item in app_finder.windows())
+    except (OSError,ValueError):pass
+    try:online=n8n()
+    except Exception:online=None
+    try:models=personal_api().ollama_models()
+    except Exception:models=None
+    options=agent_options(settings,desk.home)
+    if models:
+        personal_api().inspect_models(models)
+    _inventory=(time.monotonic(),str(desk.home),settings.get('project'),options,models,apps,online)
+    return _inventory
+
+
+def status(desk,refresh=False):
+    data=_inventory
+    if refresh or not data or time.monotonic()-data[0]>60 or data[1:3]!=(str(desk.home),desk.settings.get('project')):
+        data=discover(desk)
+    options,models,apps,online=data[3:]
+    result=[('Claude Desktop' if k=='Claude' else k)+' · '+('running' if k=='n8n' and online else 'found' if v else 'not detected') for k,v in apps.items()]
+    result.append('Ollama · '+('not responding' if models is None else ', '.join(m['name'] for m in models) or 'no local models'))
+    if models:
+        try:result.append('Claude Code model · '+local_model(desk.settings,models,True))
+        except ValueError:result.append('Check model preference or available memory')
+    matches=matches_agent(options)
+    chosen=desk.settings.get('registration') or desk.settings.get('Reverse agent') or (matches[0][0] if len(matches)==1 else 'needs identification')
+    result.append('Reverse engineering agent · '+chosen)
+    result.append('Claude integrations · '+(', '.join(name for name,path in options) or 'none found'))
+    return '\n'.join(result)
+
+
+def startup():
+    import threading
+    def scan():
+        try:discover(Desk())
+        except Exception:pass  # Manual refresh and direct commands still work.
+    threading.Thread(target=scan,name='Local discovery',daemon=True).start()
+
+
+def agent_session(desk,approve,text):
+    settings=desk.settings.copy()
+    reg=settings.get('registration','')
+    if not reg and executable('Reverse agent',settings):
+        if text:raise ValueError('Standalone agent supports launch only.')
+        if not approve('Open standalone agent?',settings['Reverse agent']):return 'Cancelled.'
+        start_app('Reverse agent',settings)
+        return 'Requested standalone agent launch.'
+    if not reg:
+        data=_inventory
+        if data and data[1:3]==(str(desk.home),settings.get('project')) and time.monotonic()-data[0]<60:
+            options=data[3]
+        else:options=agent_options(settings,desk.home)
+        matches=matches_agent(options)
+        if len(matches)!=1:
+            return 'No unique match. Say “use Claude integration” and its name, or choose a Claude project in F10. Found: '+', '.join(n for n,p in options)
+        reg,project=matches[0]
+        if project:settings['project']=project
+    settings['model']=local_model(settings,cli=True)
+    details=reg+'\n'+settings.get('project',str(desk.home))+'\n'+settings['model']+'\n'+text
+    if not approve('Open this trusted Claude integration?',details):return 'Cancelled.'
+    claude_session(settings,reg,text)
+    return 'Sent to the Claude Code session. Check its window for permissions and results.'
+
+
 def run(request,approve,db=None,pick=None):
     """Approval belongs to the local UI, never to a cloud model or a web request."""
     if request.get('action') in ('ask_claude_code','ask_ollama','generate_document','summarize_file','use_model','list_models','open_claude_code','open_agent'):
@@ -327,6 +490,15 @@ def run(request,approve,db=None,pick=None):
     title=str(request.get('title') or '').strip()[:100]
     fmt=request.get('format','docx')
     if action not in TOOLS:raise ValueError('Unknown command.')
+    if action=='check_tools':return status(desk,not request.get('cached'))
+    if action=='select_agent':
+        options=[(name,path) for name,path in agent_options(settings,desk.home) if norm(name.split(' · ')[1])==norm(text)]
+        if len(options)!=1:return 'No unique integration by that name. Check local tools or choose the project in F10.'
+        name,path=options[0]
+        if not approve('Remember this Claude integration?',name+'\n'+path):return 'Cancelled.'
+        if path:desk.save('project',path)
+        desk.save('registration',name)
+        return 'Selected '+name
     if action=='discover_app':
         if __package__:from . import app_finder
         else:import app_finder
@@ -395,14 +567,11 @@ def run(request,approve,db=None,pick=None):
             pyperclip.copy(text)
             return 'Prompt copied. Paste it into Claude Pro and review before sending.'
         return 'Opening Claude Pro in '+name
-    if action in ('open_claude_code','open_agent'):
-        reg=settings.get('registration','') if action=='open_agent' else ''
-        if not approve('Open local agent session?',(reg or action)+'\n'+settings.get('project',str(Path.home()))):return 'Cancelled.'
-        if action=='open_agent' and not reg:start_app('Reverse agent',settings)
-        else:
-            if not settings.get('model'):raise ValueError('Select an installed Ollama model in Local tools first.')
-            model_choice(personal.ollama_models(),settings['model'])
-            claude_session(settings,reg)
+    if action=='open_agent':return agent_session(desk,approve,text)
+    if action=='open_claude_code':
+        settings['model']=local_model(settings,cli=True)
+        if not approve('Open local agent session?',settings['model']+'\n'+settings.get('project',str(Path.home()))):return 'Cancelled.'
+        claude_session(settings)
         return 'Launched a local session. Review any requested permissions in its window.'
     if action=='learn_n8n':return '\n\n'.join(LESSONS)
     if action=='open_n8n':
@@ -422,15 +591,16 @@ def run(request,approve,db=None,pick=None):
     if action=='list_workflows':return json.dumps(n8n('workflows'),ensure_ascii=False,indent=2)
     if action=='build_workflow':
         if not text:raise ValueError('Describe the task for Ollama.')
-        model=settings.get('model')
-        if not model:raise ValueError('Select a local model first.')
+        model=local_model(settings)
         return desk.write('n8n - '+text[:45],json.dumps(workflow(text,model),indent=2,ensure_ascii=False),'json')
     if action=='run_workflow':
         name=norm(title or text)
         hook=settings.get('hooks',{}).get(name)
-        if not hook:raise ValueError('Register this named webhook in F10 first.')
+        if not hook and os.getenv('N8N_API_KEY'):
+            hook=n8n('available_hooks').get(name)
+        if not hook:raise ValueError('No unique active POST webhook found. Register a trusted webhook in F10 or set N8N_API_KEY.')
         payload=text if title else ''
-        if not approve('Trigger local workflow '+name+'?',payload+'\nThis may have external side effects.'):return 'Cancelled.'
+        if not approve('Trigger local workflow '+name+'?',hook+'\n'+payload+'\nThis may have external side effects.'):return 'Cancelled.'
         return n8n(hook,payload)
     raise ValueError('Use F10 in Vision for this command.')
 
