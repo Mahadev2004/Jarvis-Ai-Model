@@ -155,8 +155,6 @@ class Face:
 class Core:
     """An independent, audio-responsive wireframe with perspective projection."""
     def __init__(self):
-        from PyQt6.QtGui import QPen
-        self.pens = [QPen(QColor(col),1) for col in ("#495ded96","#42d3fa85","#a872ff99","#b5fcff")]
         t = np.linspace(0,2*math.pi,62)
         S,C=np.sin(t),np.cos(t)
         rings=[]
@@ -170,7 +168,10 @@ class Core:
         self.offset=[0,0]
         self.fixed=None
 
-    def paint(self,p,w,h,t,amp):
+    def paint(self,p,w,h,t,amp,tint="Iris"):
+        from glass import TINTS, alpha
+        from PyQt6.QtGui import QPen
+        light, mid, cool = TINTS[tint]
         from PyQt6.QtCore import QPointF
         from PyQt6.QtGui import QPolygonF, QRadialGradient
         if self.fixed is not None:
@@ -179,12 +180,19 @@ class Core:
         p.save()
         p.translate(QPointF(w*(.5+self.offset[0]),h*(.5+self.offset[1])))
         g=QRadialGradient(0,0,r*1.35)
-        for pos,col in [(0,'#ffffff'),(.045+amp*.04,'#71efff'),(.17,'#3353df'),(.45,'#42126a85'),(1,'#11335500')]:
-            g.setColorAt(pos,QColor(col))
+        for pos,col in [(0,QColor('#ffffff')),(.06+amp*.06,QColor(light)),(.18,QColor(mid)),
+                        (.42,alpha(cool,98)),(.71,alpha(mid,65)),(1,alpha(mid,0))]:
+            g.setColorAt(pos,col)
         p.setBrush(g)
         p.setPen(Qt.PenStyle.NoPen)
         p.drawEllipse(QPointF(),1.35*r,1.35*r)
         p.setBrush(Qt.BrushStyle.NoBrush)
+        for i in range(120):
+            angle=math.tau*i/120
+            length=(.025+.06*amp)*(1+math.sin(9*angle+3*t)*.67)
+            p.setPen(QPen(alpha(light,132 if i%5 else 218),1.25))
+            unit=QPointF(math.cos(angle),math.sin(angle))
+            p.drawLine(unit*(r*1.065),unit*(r*(1.065+length)))
         for j in range(3):
             a=self.yaw+t*(.14 if j!=1 else -.21)
             b=self.pitch+.28+j*.73
@@ -193,10 +201,10 @@ class Core:
             u=x*c+z*s
             v=z*c-x*s
             k=r*4/(4-v*d-y*e)
-            p.setPen(self.pens[j])
+            p.setPen(QPen(alpha((light, cool, light)[j],(78,117,175)[j]),1))
             for X,Y in zip(k*u,k*(y*d-v*e)):
                 p.drawPolyline(QPolygonF([QPointF(i,l) for i,l in zip(X,Y)]))
-        p.setPen(self.pens[3])
+        p.setPen(QPen(alpha(light,210),1.25))
         p.rotate(math.sin(t*.42)*26)
         p.drawEllipse(QPointF(),r*1.22,r*.23)
         p.restore()

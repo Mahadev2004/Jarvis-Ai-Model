@@ -1,6 +1,9 @@
 """On-demand JARVIS controls. No persistent sidebar or application log."""
 from PyQt6.QtWidgets import QFrame, QVBoxLayout, QHBoxLayout, QPushButton, QLabel
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import Qt, QRectF
+from PyQt6.QtGui import QPainter, QPainterPath
+from PyQt6.QtWidgets import QSlider, QScrollArea, QWidget
+import glass
 
 
 class SettingsSheet(QFrame):
@@ -8,23 +11,37 @@ class SettingsSheet(QFrame):
         super().__init__(stage)
         self.stage=stage
         self.setObjectName("jarvisSettings")
-        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground,True)
+        self.frost = None
         self.setStyleSheet("""
-          QFrame#jarvisSettings { background:#0f111b; border:1px solid #35364c; border-radius:18px; }
+          QFrame#jarvisSettings { background:transparent; border:none; border-radius:18px; }
           QLabel { background:transparent; color:#eeedff; font:600 21px "Segoe UI"; }
-          QLabel#category { color:#9d9ab8; font:600 10px "Segoe UI"; letter-spacing:2px; }
-          QPushButton { padding:8px 10px; background:transparent; color:#d1cfea;
+          QLabel#category { color:#c4c7e4; font:600 10px "Segoe UI"; letter-spacing:2px; }
+          QPushButton { padding:6px 10px; background:transparent; color:#d1cfea;
                         border:none; border-radius:8px; text-align:left; font:14px "Segoe UI"; }
           QPushButton:hover, QPushButton:focus { background:#242639; color:#fff; }
-          QPushButton#mode { background:#1b1c2a; color:#a6a6bb; text-align:center; font:13px "Segoe UI"; }
-          QPushButton#mode:checked { background:#403263; color:white; }
+          QPushButton#mode { background:rgba(12,16,40,108); color:#d6d6ef; text-align:center; font:13px "Segoe UI"; }
+          QPushButton#mode:checked { background:rgba(213,210,255,65); border:1px solid rgba(238,233,255,100);color:white; }
         """)
-        layout=QVBoxLayout(self)
-        layout.setContentsMargins(18,14,18,18)
+        frame=QVBoxLayout(self)
+        frame.setContentsMargins(10,12,10,12)
+        scroll=QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setStyleSheet("QScrollArea {background:transparent;border:none} QScrollBar:vertical {width:5px;background:transparent} QScrollBar::handle:vertical {background:#8588ad;border-radius:2px}")
+        frame.addWidget(scroll)
+        content=QWidget()
+        scroll.setWidget(content)
+        scroll.viewport().setAutoFillBackground(False)
+        content.setAutoFillBackground(False)
+        layout=QVBoxLayout(content)
+        self.inner=content
+        layout.setContentsMargins(8,0,8,0)
         layout.setSpacing(3)
         header=QHBoxLayout()
         header.addWidget(QLabel("Settings"))
+        header.addStretch()
         close=QPushButton("×")
+        close.setFixedWidth(36)
         close.setAccessibleName("Close settings")
         close.clicked.connect(self.hide)
         header.addWidget(close)
@@ -45,6 +62,29 @@ class SettingsSheet(QFrame):
             self.options[value]=b
             row.addWidget(b)
         layout.addLayout(row)
+        category("GLASS")
+        colors=QHBoxLayout()
+        self.tints={}
+        for name in glass.TINTS:
+            b=QPushButton(name)
+            b.setObjectName("mode")
+            b.setCheckable(True)
+            b.clicked.connect(lambda checked=False,n=name:self.apply_tint(n))
+            colors.addWidget(b)
+            self.tints[name]=b
+        layout.addLayout(colors)
+        line=QHBoxLayout()
+        caption=QLabel("Transparency")
+        caption.setStyleSheet("font: 13px 'Segoe UI';")
+        line.addWidget(caption)
+        self.slider=QSlider(Qt.Orientation.Horizontal)
+        self.slider.setAccessibleName("Glass transparency")
+        self.slider.setRange(25,130)
+        self.slider.setValue(255-stage.opacity)
+        self.slider.setStyleSheet("QSlider::groove:horizontal {height:4px;background:#555873;border-radius:2px} QSlider::sub-page:horizontal {background:#c6c0ff;border-radius:2px} QSlider::handle:horizontal {background:#fff;width:14px;margin:-5px 0;border-radius:7px}")
+        self.slider.valueChanged.connect(self.transparency)
+        line.addWidget(self.slider)
+        layout.addLayout(line)
         def item(label,fn):
             button=QPushButton(label)
             button.clicked.connect(lambda checked=False:(self.hide(),fn()))
@@ -61,17 +101,55 @@ class SettingsSheet(QFrame):
         item("Features",w._open_plugin_settings)
         item("Extensions",w._open_plugin_manager)
         item("Toggle morning briefing",w._toggle_brief)
+        layout.addStretch()
         self.hide()
+
+    def apply_tint(self,name):
+        self.stage.tint=name
+        self.stage.settings.setValue("glassTint",name)
+        self.stage.wall=None
+        if self.stage.projects is not None:
+            self.stage.projects.apply_theme(self.stage)
+        self.frost=None
+        self.refresh()
+        self.stage.update()
+        self.update()
+
+    def transparency(self,v):
+        self.stage.opacity=255-v
+        self.stage.settings.setValue("glassOpacity",255-v)
+        self.stage.update()
+        self.update()
+
+    def capture(self):
+        # Downsample once on open. Never capture other applications.
+        if self.isHidden() and self.stage.isVisible():
+            self.frost=self.stage.grab(self.geometry()).scaled(14,24,Qt.AspectRatioMode.IgnoreAspectRatio,Qt.TransformationMode.SmoothTransformation)
+
+    def paintEvent(self,event):
+        p=QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        rect=QRectF(self.rect()).adjusted(1,1,-1,-1)
+        path=QPainterPath()
+        path.addRoundedRect(rect,22,22)
+        p.setClipPath(path)
+        if self.frost is not None:
+            p.drawPixmap(self.rect(),self.frost)
+        glass.surface(p,rect,self.stage.tint,min(242,self.stage.opacity+26),22)
+        p.end()
 
     def select(self,value):
         self.stage.choose(value)
         self.refresh()
 
     def refresh(self):
+        for key,button in self.tints.items():
+            button.setChecked(key==self.stage.tint)
         for key,button in self.options.items():
             button.setChecked(key==self.stage.mode)
 
     def position(self):
-        width=min(342,self.stage.width()-32)
-        height=min(self.stage.height()-28,self.sizeHint().height())
+        width=min(362,self.stage.width()-32)
+        height=min(self.stage.height()-96,self.inner.sizeHint().height()+28)
         self.setGeometry(self.stage.width()-width-24,min(79,self.stage.height()-height-14),width,height)

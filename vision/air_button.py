@@ -1,6 +1,8 @@
 """Desktop gesture toggle. Camera inference runs independently of Qt and voice."""
 from pathlib import Path
 import sys
+import glass
+from PyQt6.QtCore import QRectF
 import threading
 from PyQt6.QtCore import QProcess, QStandardPaths, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QPainter, QPen
@@ -42,7 +44,12 @@ class AirButton(QPushButton):
         color=("#ffc878" if self.practice else "#61efc1") if self.active else ("#ffcb7d" if self.busy else "#aaa3cc")
         p.setPen(QPen(QColor(color),1.4))
         p.setBrush(QColor("#152e32" if self.active else "#181326" if self.underMouse() else "#0b0a10"))
-        p.drawEllipse(1,1,42,42)
+        if not (self.active or self.busy):
+            glass.surface(p,QRectF(1,1,42,42),self.stage.tint,self.stage.opacity,21)
+            p.setBrush(Qt.BrushStyle.NoBrush)
+            p.setPen(QPen(QColor('#eeeaff'),1.4))
+        else:
+            p.drawEllipse(1,1,42,42)
         p.drawRoundedRect(11,15,22,15,3,3)
         p.drawEllipse(18,18,8,8)
         p.drawLine(18,12,25,12)

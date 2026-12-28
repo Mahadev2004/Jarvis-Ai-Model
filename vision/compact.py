@@ -1,5 +1,6 @@
 """A normal, unowned window so other applications can cover JARVIS."""
 import math
+import glass
 from PyQt6.QtCore import Qt, QTimer, QRectF, QPointF, QPoint, QSettings
 from PyQt6.QtGui import QColor, QPainter, QPen, QLinearGradient
 from PyQt6.QtWidgets import QWidget, QPushButton, QMenu, QApplication
@@ -20,7 +21,7 @@ class Icon(QPushButton):
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.scale(30/36, 30/36)
         p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor('#cbbaff' if self.kind == 'expand' else '#45b49ded' if self.underMouse() or self.hasFocus() else '#18cec2ff'))
+        p.setBrush(QColor(glass.TINTS[self.parent().win.stage.tint][0] if self.kind == 'expand' else '#45b49ded' if self.underMouse() or self.hasFocus() else '#18cec2ff'))
         p.drawEllipse(0, 0, 36, 36)
         p.setPen(QPen(QColor('#231933' if self.kind == 'expand' else '#f4efff'), 1.6,
                       Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
@@ -187,13 +188,10 @@ class Compact(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.scale(288/344, 58/70)
-        bg = QLinearGradient(0, 0, 344, 70)
-        bg.setColorAt(0, QColor(37, 25, 63, 144))
-        bg.setColorAt(1, QColor(9, 12, 27, 130))
-        p.setBrush(bg)
-        p.setPen(QPen(QColor(213, 197, 255, 100), 1))
-        p.drawRoundedRect(QRectF(1, 1, 342, 68), 24, 24)
-        for i, col in enumerate(('#bd86ff','#f785ec','#c695ff','#8a90ff','#64d7ff','#948aff','#d398ff')):
+        stage = self.win.stage
+        glass.surface(p, QRectF(1, 1, 342, 68), stage.tint, stage.opacity-28, 24)
+        light,mid,cool=glass.TINTS[stage.tint]
+        for i, col in enumerate((light,light,'#ffffff',light,cool,light,light)):
             a = (2 if self.win._muted else 3+(1+math.cos((i-3)*.86))*(4+3*math.sin(self.phase+i)))
             p.setPen(QPen(QColor(col), 2.6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
             p.drawLine(QPointF(19+i*4.5, 35-a), QPointF(19+i*4.5, 35+a))

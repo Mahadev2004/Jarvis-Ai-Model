@@ -14,7 +14,7 @@ class Connection(QFrame):
         self.win=win
         self.setObjectName("connection")
         self.setStyleSheet("""
-        QFrame#connection { background:#0e101a; border:1px solid #353550; border-radius:22px; }
+        QFrame#connection { background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 rgba(50,45,93,226),stop:1 rgba(12,16,37,232)); border:1px solid rgba(218,213,255,85); border-radius:22px; }
         QLabel { background:transparent; color:#babbd0; font:14px "Segoe UI"; }
         QLabel#eyebrow { color:#b69bff; font:600 11px "Segoe UI"; letter-spacing:3px; }
         QLabel#title { color:#f5f5ff; font:500 26px "Segoe UI"; }

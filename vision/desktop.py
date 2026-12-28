@@ -1,5 +1,6 @@
 """The JARVIS central widget. All widget work stays on the Qt thread."""
 import sys
+import glass
 from sakha import view_command
 from air_button import AirButton
 from settings_sheet import SettingsSheet
@@ -13,13 +14,13 @@ from PyQt6.QtWidgets import (QWidget, QPushButton, QMenu, QDialog, QVBoxLayout,
 from visual import Wave, Face, Core
 
 STYLE = """
-QMenu, QDialog, QPlainTextEdit { background:#101019; color:#f3f2ff; font-size:15px;
+QMenu, QDialog, QPlainTextEdit { background:#121328; color:#f3f2ff; font-size:15px;
  border:1px solid #3c3457; padding:8px; }
 QMenu::item {padding:9px 20px;}
 QMenu::item:selected, QPushButton:hover {background:#35245d;}
 QMenu::separator {height:1px; margin:4px; background:#302c44;}
 QLabel {color:#dad4f2; padding:6px;}
-QPushButton {background:#151323; border:1px solid #50446c; border-radius:14px;
+QPushButton {background:rgba(104,107,172,72); border:1px solid rgba(223,220,255,80); border-radius:14px;
  font-size:14px; padding:8px 15px; color:#efeaff;}
 """
 
@@ -28,9 +29,9 @@ class Controls(QPushButton):
     def paintEvent(self, event):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        p.setBrush(QColor('#181326' if self.underMouse() else '#0b0a10'))
-        p.setPen(QPen(QColor('#7864aa' if self.underMouse() else '#494354'),1))
-        p.drawEllipse(QRectF(1,1,42,42))
+        stage=self.parent()
+        glass.surface(p,QRectF(1,1,42,42),stage.tint,220 if self.underMouse() else stage.opacity,21)
+        p.setBrush(QColor("#262543"))
         p.setPen(QPen(QColor('#eeeaff'),1.25))
         for y,x in [(16,26),(22,18),(28,24)]:
             p.drawLine(13,y,31,y)
@@ -63,6 +64,11 @@ class Stage(QWidget):
         self.incoming.connect(self.phone_notice)
         self.win, self.hud = win, win.hud
         self.settings = QSettings("JarvisAbhay","Vision")
+        self.tint = self.settings.value("glassTint", "Iris")
+        if self.tint not in glass.TINTS:
+            self.tint = "Iris"
+        self.opacity = max(125, min(230, self.settings.value("glassOpacity", 164, type=int)))
+        self.wall = None
         self.mode = self.settings.value("mode","wave")
         if self.mode not in ("face","wave","orb"):
             self.mode="wave"
@@ -135,6 +141,7 @@ class Stage(QWidget):
     def position_cards(self):
         w,h=self.width(),self.height()
         self.settings_popup.position()
+        self.wall = None
         self.control.move(w-72,23)
         self.air.move(w-126,23)
         self.results.move((w-134)//2,h-70)
@@ -209,6 +216,7 @@ class Stage(QWidget):
         self.win._close_popups()
         self.settings_popup.refresh()
         self.settings_popup.position()
+        self.settings_popup.capture()
         self.settings_popup.show()
         self.settings_popup.raise_()
 
@@ -474,7 +482,9 @@ class Stage(QWidget):
     def paintEvent(self,event):
         p=QPainter(self)
         try:
-            p.fillRect(self.rect(),QColor("black"))
+            if self.wall is None or self.wall.size()!=self.size():
+                self.wall=glass.backdrop(self.size(),self.tint)
+            p.drawPixmap(0,0,self.wall)
             p.setRenderHint(QPainter.RenderHint.Antialiasing)
             p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
             w,h=self.width(),self.height()
@@ -486,31 +496,27 @@ class Stage(QWidget):
                     print("Humanoid unavailable:",exc)
                     self.choose("wave")
                     self.notice("Humanoid unavailable · check mesh and portrait")
+            p.save()
+            p.setCompositionMode(QPainter.CompositionMode.CompositionMode_Screen)
             p.setOpacity(.38 if self.win._muted else 1.)
             if self.mode=="face":
-                self.face.paint(p,w,h*.88 if self.pending else h)
+                p.translate(0,h*.045)
+                self.face.paint(p,w,h*.82)
             elif self.mode=="orb":
-                self.orb.paint(p,w,h,t,self.hud._amp_disp)
+                self.orb.paint(p,w,h,t,self.hud._amp_disp,self.tint)
             else:
                 if self.wave is None:
                     self.wave = Wave()
                 self.wave.paint(p,w,h,t,self.hud._amp_disp,self.hud.state in ("THINKING","PROCESSING"))
-            p.setOpacity(1.)
-            p.setPen(QColor("#f1eff8"))
+            p.restore()
+            glass.chrome(p,self,w,h,t)
             font=QFont("Segoe UI")
-            font.setPixelSize(19)
-            p.setFont(font)
-            p.drawText(35,52,"J  A  R  V  I  S")
             font.setPixelSize(14)
             p.setFont(font)
-            if self.win._muted:
-                p.drawText(35,78,"Mic off")
             if self.pending:
                 width=min(w-56, max(320,p.fontMetrics().horizontalAdvance(self.pending)+90))
                 left=(w-width)/2
-                p.setBrush(QColor("#12101b"))
-                p.setPen(QPen(QColor("#433452"),1))
-                p.drawRoundedRect(QRectF(left,h-82,width,48),24,24)
+                glass.surface(p,QRectF(left,h-82,width,48),self.tint,self.opacity,24)
                 p.setPen(QColor("#f3eefa"))
                 p.drawText(QPointF(left+42,h-54),self.pending)
                 p.setPen(QPen(QColor("#b989ff"),2))

@@ -8,6 +8,7 @@ from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import (QComboBox, QDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget,
                              QMessageBox, QPlainTextEdit, QPushButton, QVBoxLayout)
 import project_hub as hub
+import glass
 
 
 class Projects(QDialog):
@@ -18,13 +19,7 @@ class Projects(QDialog):
         self.store = hub.Notebook()
         self.setWindowTitle('JARVIS    /    Projects')
         self.resize(850, 640)
-        self.setStyleSheet(stage.styleSheet() + """
-            QLineEdit, QComboBox, QListWidget, QAbstractItemView {
-              padding:7px; border:1px solid #41385e; border-radius:8px; color:#efeaff; background:#191725 }
-            QPushButton:disabled { color:#706987 }
-            QListWidget::item {padding:6px}
-            QListWidget::item:selected {background:#493774}
-        """)
+        self.apply_theme(stage)
         root = QVBoxLayout(self)
         root.setSpacing(10)
 
@@ -89,6 +84,18 @@ class Projects(QDialog):
         connected = self.configured()
         self.state.setText('Configured: ' + ', '.join(connected) if connected else
                            'Local only. See PROJECTS.md to connect Demarly, FounderOS or OpenUltron.')
+
+    def apply_theme(self, stage):
+        _, tint, cool = glass.TINTS[stage.tint]
+        self.setStyleSheet(stage.styleSheet() + """
+            QDialog {background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 GLASS,stop:0.52 #141329,stop:1 DEEP);}
+            QPlainTextEdit {background:rgba(8,11,30,142);border:1px solid rgba(230,222,255,50);border-radius:12px;}
+            QLineEdit, QComboBox, QListWidget, QAbstractItemView {
+              padding:7px; border:1px solid rgba(220,212,255,52); border-radius:10px; color:#efeaff; background:rgba(22,23,49,190) }
+            QPushButton:disabled { color:#706987 }
+            QListWidget::item {padding:6px}
+            QListWidget::item:selected {background:#493774}
+        """.replace("GLASS",glass.QColor(tint).darker(350).name()).replace("DEEP",glass.QColor(cool).darker(420).name()))
 
     def configured(self):
         return [s for s in hub.SERVICES if os.getenv(hub.key(s) + '_URL')]
