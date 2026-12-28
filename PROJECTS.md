@@ -1,52 +1,55 @@
-# JARVIS Projects • integration preview
+# JARVIS Projects
 
-Run Start-JARVIS.cmd on this branch. Press F9 in Vision, select Projects from controls, or say “Jarvis, open projects” during a listening Live session. The regular widget still works. Closing the main window hides Projects. Press F9 to return.
+Start JARVIS as usual. Press **F9** or say **“Jarvis, open projects.”** No Demarly, FounderOS or Ultron process, Docker container, separate web interface or service URL is required. Earlier loopback adapters remain for compatibility in the Python source. F9, Voice ID and Link use the built-in paths. Data from other servers is not automatically imported.
 
-## Use it locally
+**X** hides the desktop and its project panels, leaves the existing voice session in its current mute state and shows the small translucent widget. Drag it, click the arrow or say “Jarvis, open the main window” while listening. Other apps can cover it. Use **Quit JARVIS** for a full exit.
 
-Enter a project name, write a note or work item, then select Save note or Add task. The project is created with its first record. Filter within the project and mark tasks done, reopen them or cancel open local tasks. The list shows the latest 150 matches. JARVIS stores plaintext entries separately in %LOCALAPPDATA%/JarvisAbhay/projects.sqlite3 (home directory fallback). Keep secrets out of entries. Existing voice credentials, memories and configuration stay in place.
+## Try a project
 
-## Connect optional services
+1. Type a project name. Save a note starting with the title **Launch** on its own line. Add the goals and evidence below it.
+2. Add a task such as **Review [[Launch]] then draft an announcement**. Map shows the link. Import adds searchable UTF-8 text, Markdown, JSON, CSV or text-based PDF notes. Limits are 4 MB and 400,000 characters. Search project ranks matches by phrase and shared words. Coverage lists unlinked and missing references. The map displays up to 200 recent entries. Give notes distinct titles.
+3. Select the task. Run **Local** to retrieve matches, split a checklist and flag unresolved links and incomplete items. These are rule-based checks. Choose **Gemini** to draft or reason with a model. Enter roles such as **@Planner @Reviewer** for a team. The confirmation shows the brief including up to six related records and three previous results. Cancel to keep it local. Replies are untrusted text.
+4. **Selected thread** shows past runs for that task. **Review inbox** saves a result as knowledge, rejects it or leaves it pending. A second run on the same task can use pending or accepted results. The original task remains open until you mark it done. Team shows recent states. Drag cards in the flat view, or rotate the perspective view with the slider. Close to save layout.
+5. Choose **Daily local team** on an open task for an automatic review every 24 hours. One missed review runs when the unlocked assistant returns. Stop it from Actions. No cloud model runs on a schedule. Reminders are independent. **Save digest** records the current dashboard. Earlier snapshots appear under Digest history.
+6. **Business** provides editable leads, stages and amounts, relationships, processes and content metrics. Enter amounts in one consistent currency. The report groups pipeline totals and compares post views against their median. Create a custom module with up to 12 text fields. Window positions are saved per project.
+7. **Console** opens a local command shell in a chosen trusted folder. Commands run with your account permissions after approval. Avoid interactive or password prompts. Repository overview, Python tests, GitHub checks, PRs and Codex drafts are separate actions. Git, gh or Codex CLI are only needed for their respective actions. Running a project's tests executes its code.
 
-Run the relevant service separately on the same machine. Each variable below points at the indicated API root. Replace the example ports with your installation's values. Set just the variables you need in PowerShell before launching JARVIS.
+## Storage and connections
 
-```powershell
-$env:JARVIS_DEMARLY_URL = "http://127.0.0.1:8000/api"
-$env:JARVIS_FOUNDEROS_URL = "http://127.0.0.1:8801/api/v1/fos"
-$env:JARVIS_OPENULTRON_URL = "http://127.0.0.1:8080"
-.\Start-JARVIS.cmd
-```
+The SQLite database at %LOCALAPPDATA%/JarvisAbhay/projects.sqlite3 (home folder fallback) stores plaintext notes, project records, reviews, requests, routine text and history. Keep sensitive material out. Projects separate data in the UI. They do not enforce different OS users or team roles. Back up the database after quitting. An interrupted run can remain marked Running. Check history before a manual retry. No automatic cloud retry.
 
-Only trust local services you control. Each URL variable also has optional sibling variables ending in _TOKEN for bearer authentication or _COOKIE for a service session, replacing _URL. Keep these out of source files. The client includes the FounderOS csrf_token cookie value as X-CSRF-Token on writes. Service authentication, workspace membership, access limits and billing still apply. This branch does not install servers or sign you in. No action reads the Gemini key for these calls.
+Gemini uses the existing desktop setup. To enable optional specialist providers at launch, set the appropriate environment pair for a model available on your account. No fallback sends data to a different provider. The F9 limit defaults to ten cloud specialist requests per project per UTC day, counting attempts. This is not a spending limit and does not cover Live, coding tools or phone AI.
 
-- **Demarly** supports listing agents, open handoffs, items awaiting input and the knowledge graph. Select a task, choose Demarly handoff, enter the agent UUID from the agents list and review the brief. The server can start work upon acceptance.
-- **FounderOS** supports brain statistics, nodes, coverage, recently learned material, search and text ingestion. Ingesting text can start server-side indexing.
-- **OpenUltron** supports memory store and search, model and skill listings, speech status, usage, budget, digest history and managed agent tasks. Managed agents require Agent Manager, and memory must be enabled to store or recall notes.
+| Provider | Key variable | Model variable |
+| --- | --- | --- |
+| OpenAI | OPENAI_API_KEY | JARVIS_OPENAI_MODEL |
+| Claude | ANTHROPIC_API_KEY | JARVIS_ANTHROPIC_MODEL |
+| NVIDIA | NVIDIA_API_KEY | JARVIS_NVIDIA_MODEL |
 
-Search services previews the query, then sends it to the configured services. The search covers the connected accounts, beyond the current local project. Results are displayed as untrusted plain text. Select relevant text and paste it into a new draft before sharing it with another service. Nothing automatically forwards results or executes instructions from them.
+**Connect local agent** generates a private stdio MCP configuration. Paste it into a trusted local MCP client only. The client starts the bundled tool automatically. Anyone with the configuration and local access can search the project, read open tasks and propose notes. Proposals require human review. Use **Revoke local agent** to invalidate the grant. This is not a sandbox for processes running as your OS user. There is no public endpoint.
 
-## Review and recovery
+## Voice and desktop controls
 
-Review selected entry shows the destination and payload. Cancel is the default. Each record allows one confirmed submission. Submitted is a receipt, not completion. Use remote queues to monitor progress. If a crash leaves Sending, or a network error produces Check remote, verify in the receiving app first. The client never automatically resends. Local cancellation does not cancel already submitted work.
+- **Set up Voice ID** downloads the checksum-verified WeSpeaker model and prepares ONNX inference in the local profile. Then mute Live, choose **Record Voice ID** and speak for 15 seconds. JARVIS saves a voiceprint, not raw clips. Quit and relaunch. **Forget Voice ID** removes it. Restart to apply. If you previously forced JARVIS_VOICE_ID=1, remove that setting when disabling. Previous OpenUltron enrollments are separate. With filtering on, short utterances, unmatched voices and inference failures are rejected. Verification adds latency. It does not secure typed, phone or other input and is not authentication.
+- Say **“Jarvis, open Pilot”**. Type one step per line in the editor, for example **switch window**, **scroll -4**, **move 400 300**, **click 400 300**, **type Hello** or **play pause**. Review before running. After three seconds actions target the active window on the primary screen. Check focus carefully. Hold Escape on Windows, use a screen corner, choose Stop Pilot or say **“Jarvis, stop Pilot”**. Voice can lag. Never put passwords in routines. You can save or reload these steps per project.
+- **F8** offers seven glass tints. In Core, drag to spin, use the wheel, touch pinch or plus/minus to zoom, and R to reset. On Windows G toggles camera gestures. Pinch and move one hand to spin or change the distance between two pinches to zoom. The camera may need a first-use download.
 
-## Scope and tests
+## JARVIS Link 0.3 for Android
 
-JARVIS uses local HTTP adapters and its own Qt interface. Each optional server runs independently. Verify permissions, cost and approval settings in those services. Service integration tests use local fixtures, not live providers. Camera tracking, voice verification and Android behavior also require physical-device checks.
+Only install the Link review APK if using a phone. No Ultron APK is involved. Review builds use temporary keys. Back up phone notes and routines before uninstalling an older build if Android reports a signature conflict. Re-pair via the laptop QR code for laptop commands, replies, alerts or the desktop inbox. Paired mode uses your existing laptop key.
 
-Run `python -m unittest test_projects` for local HTTP fixture tests. The fixture exercises request shapes, credentials isolation, confirmation-related storage transitions and duplicate prevention. Live servers require separate verification.
+- **On phone** works independently. Type or dictate battery, flashlight on, volume 30, timer 5, remind 20 stretch, alarm 07:30, open Maps, dial followed by a number, WiFi, camera, next track or note followed by text. The one local note is replaced on save. Read note and forget note manage it. Search, news and weather launch web searches. Dial opens the dialer. Device permissions and available Android apps affect results.
+- **Pilot** reviews up to eight steps joined with “then”, such as “battery then volume 30 then timer 25”. An app launch goes last. Save a routine under a name and dictate that name into Pilot. Clear the field for the routine list.
+- **AI** can ask Gemini directly and attach a selected image. This independent mode requires a session key entered on the phone and a supported model. Each prompt asks before sharing the question, recent text history and selected photo with Google. The app keeps the key in memory only. Clear session after use. Optional spoken replies use an installed offline Android voice. Dictation requests offline recognition but Android controls availability.
+- **AI → Touch controls** optionally enables one approved swipe or centre tap. Android Accessibility is powerful. Enable only when needed. Check the previous app before starting. Reopen Link during the four-second delay to cancel. Avoid sensitive screens. The service cannot retrieve window content. No remote gestures. Disable JARVIS Touch in Android settings afterwards.
 
-## Actions in F9
+## Reference coverage and remaining work
 
-- Select **Unfinished work** for locally stored pending tasks across projects. Reminders support one-time and daily intervals. Checks run every 15 seconds while Vision is running and unlocked, including widget mode. Missed reminders are coalesced after restart. Cancelling or completing the local task suppresses delivery.
-- **Dispatch to two agents** accepts `demarly:UUID, ultron:ID` in the agent field. Review the brief once. Two independent child records preserve receipts. **Sync selected task** on the parent or child checks server status. Creating an OpenUltron managed task queues a record. The remote manager determines when it runs. Inspect uncertain sends manually. No external writes are replayed automatically.
-- **Repository overview** reads Git status, recent commits, diff statistics and whitespace checks. **Python tests** runs unittest discovery in a trusted project after confirmation. Code in the selected project executes as the signed-in user. **GitHub checks** and **GitHub PRs** use a configured gh CLI. **Brief Claude** and **Brief ChatGPT** prepare the selected entry and visible output for review, copy to the system clipboard and open the site. Review before pasting. Nothing submits automatically. The existing coding workbench and GitHub publisher retain their separate review steps.
-- **Pilot on** asks the local OpenUltron service to enable its Windows desktop control. **Pilot instruction** uses the draft editor with an explicit confirmation. It can change the active desktop. Review the reply or pending draft. Escape twice in OpenUltron is the emergency stop. **Pilot off** disables the mode. An HTTP timeout is not cancellation. The service may require a locally configured JARVIS_OPENULTRON_OWNER credential.
-- For optional speaker filtering, first enroll in OpenUltron, configure its loopback address, then set `$env:JARVIS_VOICE_ID="1"` before starting Vision. This sends buffered microphone or dashboard PCM to the local verifier before Live. Unmatched, unscored or unavailable checks drop audio. This adds latency. The wake detector, typed commands and phone dictation sent as text are separate. Speaker matching is not authentication. Remove the variable and restart to return to normal.
-- In Core on Windows, G toggles the dedicated camera mode. Pinch with one hand to rotate, or pinch with both hands and vary the distance to zoom. R resets and plus/minus zoom. The orb worker cannot send desktop shortcuts. Closing to the widget stops the dedicated orb camera. The desktop swipe camera in other modes is independent. The tracker adapts Sagar Tamang’s [Ultron hand tracker](https://github.com/SAGAR-TAMANG/ultron-by-sagar-builds), see [MIT notice](vision/SAGAR-ULTRON-LICENSE.txt). The Pilot, speaker and managed-agent connections target [Nitish’s OpenUltron](https://github.com/codeWithNitish01/OpenUltron).
-- JARVIS Link 0.2 includes On phone commands, personal note storage and an authenticated Phone inbox. In Projects on Android choose a note, task or count. Entries never enter the desktop command queue. Reopen F9 to refresh. The Android Pilot button opens the separately installed OpenUltron app. No accessibility permissions are granted by JARVIS Link.
+| Reference | Integrated in JARVIS | Remaining differences |
+| --- | --- | --- |
+| [Demarly](https://github.com/seanpurvisai/demarly) | Project threads, parallel roles, daily reviews, approval inbox, maps, linked knowledge, local MCP tools | Hosted agent VMs, streamed screens, shared Composio catalogue, remote OAuth and event subscriptions, full external agent lifecycle |
+| [FounderOS](https://github.com/Bennettxai/FounderOS) | Glass panels, custom record modules, project knowledge, pipeline and content reports, shell, local request counts | Multi-user roles and isolation, Optimal Engine compatibility, distributed compute and render queues, exact billing analytics, full PTY and module-builder parity |
+| [OpenUltron](https://github.com/codeWithNitish01/OpenUltron) | Local speaker filtering, reviewed desktop routines, independent phone commands and Gemini chat, spoken replies, photo questions, one-shot touch, provider options | Autonomous screen-reading Pilot, phone offline Gemma and dual-camera inference, full model routing, Telegram voice bridge, multilingual and device-management parity |
+| [Ultron by Sagar](https://github.com/SAGAR-TAMANG/ultron-by-sagar-builds) | Native Core, mouse and keyboard controls, touch zoom and one/two-hand pinch controls | Different rendering engine. Physical gesture and touchscreen validation pending. |
 
-### Codex draft and repair
-
-On a selected entry choose **Codex draft** or **Codex draft + repair**. Pick a trusted Python Git repository and review the commit and prompt. Requires a signed-in Codex CLI and Python on PATH. It clones the local committed snapshot into a temporary folder, removes the source remote, asks Codex for edits and runs unittest discovery. Uncommitted changes and source virtual environments are excluded. Repair can make one more provider call with the failing log and rerun tests. Empty test discovery never counts as a pass.
-
-The result includes the base commit, test results, summary, applicability and a patch path under JarvisAbhay/reviews. Inspect everything before applying. No automatic commit or publication occurs. A separate checkout is not a security sandbox. Tests execute under your account. Do not run this on untrusted projects or ones containing private material unsuitable for the provider.
+This is a feature comparison, not a claim of complete upstream parity. The projects have different licences. The desktop speaker code adapts OpenUltron under Apache 2.0. See vision/OPENULTRON-LICENSE.txt and vision/OPENULTRON-NOTICE.txt. See vision/SAGAR-ULTRON-LICENSE.txt for the orb reference. JARVIS Live retains its own upstream licence and setup requirements.

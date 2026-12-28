@@ -183,13 +183,7 @@ Vision only retains the current renderer, reuses a float buffer, pauses frame dr
 
 ## JARVIS Link for Android
 
-One JARVIS session runs on your computer. The native companion in companion/ uses the same MARK dashboard and command queue. Android needs no Gemini key. The APK also contains the touch version of the Science Lab. This build supersedes the separate OpenUltron adapter. It keeps the instant phone actions idea and uses a small native client instead of a second AI or Accessibility Pilot.
-
-For the new local phone commands, inbox and Pilot launcher, use the [0.2 Android review build](https://github.com/Mahadev2004/Jarvis-Ai-Model/actions/runs/52246532701) or build from source. Test builds use independent signing keys. Installing a different key can require uninstalling the previous review build and re-pairing. Preserve local notes first.
-
-[Earlier 0.1 JARVIS-Link.apk](https://github.com/Mahadev2004/Jarvis-Ai-Model/raw/refs/heads/main/companion/JARVIS-Link.apk) for Android 9 or newer. This review build has not been tested on a physical phone.
-
-0.1 APK SHA-256 `727f1a3fa21fd0eff5d7cb8dffb778ed5ae1121cf6f8fdf5db4f891ff355d576`
+Use the [Android companion review workflow](https://github.com/Mahadev2004/Jarvis-Ai-Model/actions/workflows/android-review.yml) for the latest successful main build. The older tracked APK predates the new features. Version 0.3 includes phone commands, named routines, local touch controls, the Science Lab and optional standalone Gemini sessions. Paired mode needs no phone key. See [Projects and Link](PROJECTS.md) for permissions, usage and limits. Back up phone notes before replacing an older test build. Review signing keys differ and Android may require uninstalling and pairing again.
 
 ### Pair once
 
@@ -291,6 +285,6 @@ Gemini Live, the current Qt window and the action/extension framework come from 
 
 The Android client uses ZXing Core for QR scanning. See [third-party notices](companion/assets/NOTICE.txt). I drew inspiration for the lab from Calystria and Sagar Tamang’s ULTRON interface. I keep API keys, local models, signing keys and personal settings out of new releases.
 
-## Optional project workspace
+## Built-in project workspace
 
-Press F9 or say “Jarvis, open projects” in Vision. See [PROJECTS.md](PROJECTS.md) for local tasks, notes, shared search and reviewed dispatch to Demarly, FounderOS and OpenUltron.
+Press F9 or say “Jarvis, open projects” in Vision. [Projects and Link](PROJECTS.md) covers the built-in project team, linked knowledge, custom modules, local MCP tools, Voice ID, phone controls, reference coverage and remaining gaps. None of the four reference projects needs to be running. Close the main window to keep the assistant in its draggable widget. Use Quit JARVIS to exit.
