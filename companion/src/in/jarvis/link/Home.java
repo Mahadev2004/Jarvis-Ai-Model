@@ -13,6 +13,7 @@ import org.json.*;
 import java.util.*;
 
 public class Home extends Activity {
+    final PhoneAI ai=new PhoneAI(this);
     TextView status,history;
     Button pair,options,send;
     EditText entry;
@@ -32,6 +33,7 @@ public class Home extends Activity {
         LinearLayout row=new LinearLayout(this);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(0,dp(6),0,dp(6));parent.addView(row,new LinearLayout.LayoutParams(-1,-2));return row;
     }
     void line(String name,String s){
+        if(name.equals("JARVIS")||name.equals("Phone"))ai.say(s);
         String old=history.getText().toString();if(old.length()>18000)old=old.substring(old.length()-13000);
         history.setText(old+"\n\n"+name+"\n"+s);scroll.post(()->scroll.fullScroll(View.FOCUS_DOWN));
     }
@@ -72,7 +74,11 @@ public class Home extends Activity {
         bottom.addView(button("Lab",v->startActivity(new Intent(this,Lab.class))));
         bottom.addView(new Space(this),new LinearLayout.LayoutParams(0,1,1));
         send=button("Send to laptop",v->command());send.setBackground(surface(0xff5443b0));bottom.addView(send);
-        LinearLayout tools=row(root);
+        HorizontalScrollView strip=new HorizontalScrollView(this);
+        root.addView(strip);
+        LinearLayout tools=new LinearLayout(this);
+        strip.addView(tools);
+        tools.addView(button("AI",v->ai.menu()));
         tools.addView(button("On phone",v->local()));
         tools.addView(button("Projects",v->project()));
         tools.addView(button("Pilot",v->pilot()));
@@ -193,8 +199,9 @@ public class Home extends Activity {
         }).show();
     }
     public void onResume(){
-        super.onResume();Peer.home=this;Peer.io.execute(()->Peer.poll(getApplicationContext()));
+        super.onResume();Touch.returning();Peer.home=this;Peer.io.execute(()->Peer.poll(getApplicationContext()));
     }
+    public void onDestroy(){ai.clear();super.onDestroy();}
     public void onPause(){Peer.home=null;super.onPause();}
     void scan(){
         if(checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED)
@@ -208,6 +215,7 @@ public class Home extends Activity {
     protected void onActivityResult(int request,int code,Intent data){
         super.onActivityResult(request,code,data);
         if(code!=RESULT_OK||data==null)return;
+        if(request==7){ai.confirm(data.getData());return;}
         if(request==2){
             ArrayList<String> words=data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
             if(words!=null&&!words.isEmpty())entry.setText(words.get(0));
