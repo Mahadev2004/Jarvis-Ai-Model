@@ -35,6 +35,8 @@ def command(text):
         ('install_upgrade',r'install (?:my |the )?(?:merged |approved )?jarvis upgrade'),
         ('connect_github',r'connect(?: jarvis)?(?: to)?(?: my)? github'),
         ('github_status',r'(?:check|show) (?:my )?(?:jarvis )?github(?: connection| status)?'),
+        ('upgrade_jarvis',r'(?:build|create|develop|add|implement) .{1,300}? (?:for|to|in) jarvis'),
+        ('upgrade_jarvis',r'(?:build|create|develop|add|implement) (?:a |an |the )?(?:new )?feature(?: for jarvis)?(?: to| called| that| for)?'),
         ('upgrade_jarvis',r'(?:upgrade|update|improve|modify) (?:yourself|jarvis)(?: to| by| so that)?'),
         ('auto_task',r'(?:handle this|choose the best tool for|do this task|auto route)'),
         ('build_workflow',r'(?:create|build|make|design)(?: an?| my)? (?:automation|workflow)(?: for| to)?'),
@@ -68,6 +70,7 @@ def command(text):
         m=re.fullmatch(pattern+r'(?:[,: ]+(.+))?',raw,flags=re.I)
         if m:
             arg=(m.group(1) or '').strip()
+            if key=='upgrade_jarvis' and re.match(r'(build|create|develop|add|implement) ',raw,re.I):arg=raw
             if key=='open_agent' and raw.lower().startswith(('reverse engineer','explain the structure')):arg=raw
             if key=='check_tools' and raw.lower().startswith('show'):return {'action':key,'cached':True}
             return {'action':key,'text':arg,'format':'pdf' if re.search(r'\bpdf\b',raw,re.I) else 'docx'}

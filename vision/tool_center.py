@@ -132,7 +132,7 @@ def install(main,stage):
             original.handler=open_app
         registry._actions['jarvis_personal']=ActionRecord(name='jarvis_personal',tier='core',valid=True,
             description=('For tasks without a specified agent, including drafting, explaining and programming, use auto_task with the complete original request in text. Never use shell for these. '
-            'Use upgrade_jarvis only for explicit requests to modify JARVIS itself, including the requested change in text. Use auto_model for automatic model selection. Use connect_github to sign in, github_status to check GitHub and install_upgrade only on an explicit install request. '
+            'For explicit requests to develop new JARVIS features or modify JARVIS across files, use upgrade_jarvis with the entire concrete task in text. Use auto_model for automatic model selection. Use connect_github to sign in, github_status to check GitHub and install_upgrade only on an explicit install request. '
             'For explicit personal desktop requests use this instead of shell or other apps. Use discover_app with the exact spoken app name in text, including unfamiliar apps. Claude Pro is open_claude or brave_claude. Claude Code uses local Ollama. '
             'check_tools rescans installed tools. select_agent selects a Claude integration by exact name. open_agent opens the reverse engineering agent with the full requested task in text. Use learn_n8n for lessons, build_workflow for a manual local Ollama workflow, run_workflow for a named webhook. '
             'For file commands text is a filename. generate_document drafts locally from a topic. save_document saves supplied text exactly. save_last saves the last local tool answer. '

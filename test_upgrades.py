@@ -53,8 +53,10 @@ class Upgrade(TestCase):
     def setUp(self):
         temp=tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        folder=Path(temp.name)
+        folder=Path(temp.name).resolve()
         self.desk=d.Desk(Notebook(folder/'db'),folder)
+        folder=folder/'vision'
+        folder.mkdir()
         root=patch.object(u,'ROOT',folder)
         root.start()
         self.addCleanup(root.stop)
@@ -72,32 +74,65 @@ class Upgrade(TestCase):
         for before,after in [('10','('),('missing','12'),('10','10')]:
             with self.assertRaises(ValueError):make(before,after)
 
+    def setup_project(self):
+        self.tree={'vision/compact.py':dict(path='vision/compact.py',mode='100644')}
+        self.head={'sha':'main','commit':{'tree':{'sha':'tree'}}}
+        self.new_sources={'vision/timer.py':'def minutes(): return 25\n',
+                          'vision/compact.py':'from .timer import minutes\nsize = minutes()\n',
+                          'test_minutes.py':'import unittest\nfrom vision.timer import minutes\nclass Timer(unittest.TestCase):\n    def test_duration(self): self.assertEqual(minutes(),25)\n'}
+        self.replies=[json.dumps({'files':[dict(path=n,goal='implement minutes()') for n in self.new_sources]}),
+                      self.new_sources['vision/timer.py'],
+                      json.dumps({'edits':[dict(old=self.old,new=self.new_sources['vision/compact.py'])]}),
+                      self.new_sources['test_minutes.py']]
+
+    def test_voice_feature(self):
+        req=d.command('Jarvis, develop a new feature for daily planning')
+        self.assertEqual(req['action'],'upgrade_jarvis')
+        self.assertIn('daily planning',req['text'])
+
+    def test_paths(self):
+        self.setup_project()
+        for path in ('../outside.py','vision/../../f.py','C:/bad.py','vision/.env','vision/UPGRADES.py','vision/con.py',
+                     'config.py','unknown/module.py','vision/COMPACT.py','vision/module.py:foo'):
+            self.assertFalse(u.permitted(path,self.tree))
+        self.assertTrue(u.permitted('vision/focus.py',self.tree))
+        self.assertTrue(u.permitted('test_focus.py',self.tree))
+
+    def simulate(self,approve):
+        self.setup_project()
+        self.api=Mock(side_effect=[self.head,{'tree':list(self.tree.values())},self.head,{'sha':'tree2'},
+                                   {'sha':'branch'},{},self.pr])
+        with patch.object(u,'api',self.api),patch.object(u,'source',return_value=self.old),patch.object(p,'route',return_value=('Ollama','local',{})),patch.object(p,'answer',side_effect=self.replies):
+            return u.handle('upgrade_jarvis','create a focus timer feature',self.desk,approve)
+
     def test_cancel(self):
-        with patch.object(u,'api') as api:
-            self.assertEqual(u.handle('upgrade_jarvis','larger widget',self.desk,lambda *a:False),'Cancelled.')
-            api.assert_not_called()
-            api.return_value={'sha':'main'}
-            with patch.object(u,'source',return_value=(self.old,'blob')),patch.object(u,'propose',return_value=(self.new,'engine')):
-                self.assertEqual(u.handle('upgrade_jarvis','larger widget',self.desk,Mock(side_effect=[True,False])),'Cancelled.')
-                self.assertEqual(api.call_count,1)
+        for step in range(3):
+            self.assertEqual(self.simulate(Mock(side_effect=[True]*step+[False])),'Cancelled.')
+            self.assertTrue(all(len(c.args)==1 for c in self.api.call_args_list))
 
     def test_branch(self):
-        with patch.object(u,'api',side_effect=[{'sha':'main'},{'sha':'main'},{},{'commit':{'sha':'branch'}},self.pr]) as api,patch.object(u,'source',return_value=(self.old,'blob')),patch.object(u,'propose',return_value=(self.new,'engine')):
-            u.handle('upgrade_jarvis','larger widget',self.desk,lambda *a:True)
-            branch=api.call_args_list[3].args[1]['branch']
-            self.assertTrue(branch.startswith('jarvis/upgrade-'))
-            self.assertEqual(api.call_args_list[4].args[1]['head'],branch)
-            self.assertEqual(self.path.read_text(),self.old)
+        self.simulate(lambda *a:True)
+        calls=self.api.call_args_list
+        self.assertEqual([c.args[0] for c in calls[3:]],['git/trees','git/commits','git/refs','pulls'])
+        self.assertEqual({e['path']:e['content'] for e in calls[3].args[1]['tree']},self.new_sources)
+        self.assertEqual(calls[4].args[1]['parents'],['main'])
+        self.assertTrue(calls[5].args[1]['ref'].startswith('refs/heads/jarvis/upgrade-'))
+        self.assertEqual(self.path.read_text(),self.old)
+        self.assertFalse((u.ROOT/'timer.py').exists())
+        self.assertIn('Installed',self.install())
+        for n,v in self.new_sources.items():self.assertEqual((u.ROOT.parent/n).read_text(),v)
 
     def install(self,yes=True):
-        with patch.object(u,'api',side_effect=[self.pr,{'sha':'main'},{'workflow_runs':[self.run_info]}]),patch.object(u,'source',return_value=(self.new,'blob')):
+        if not hasattr(self,'new_sources'):self.new_sources={'vision/compact.py':self.new}
+        entries=[dict(path=n,mode='100644') for n in self.new_sources]
+        with patch.object(u,'api',side_effect=[self.pr,{'sha':'main'},{'workflow_runs':[self.run_info]},{'tree':entries},{'sha':'main'}]),patch.object(u,'source',side_effect=lambda n,ref:self.new_sources[n]):
             return u.install(self.desk,lambda *a:yes)
 
-    def test_install(self):
+    def test_legacy_install(self):
         self.assertEqual(self.install(False),'Cancelled.')
         self.assertIn('Installed',self.install())
         self.assertEqual(self.path.read_text(),self.new)
-        self.assertEqual(next(self.path.parent.glob('*.bak')).read_text(),self.old)
+        self.assertEqual(next(u.ROOT.parent.glob('JARVIS-backup-*/vision/compact.py')).read_text(),self.old)
 
     def test_block(self):
         for item,key,value in [(self.run_info,'conclusion','failure'),(self.pr,'merged',False),(self.pr['head'],'sha','different')]:
@@ -105,3 +140,29 @@ class Upgrade(TestCase):
         self.path.write_text('local edit')
         with self.assertRaises(ValueError):self.install()
         self.assertEqual(self.path.read_text(),'local edit')
+
+    def test_conflict_stops_batch(self):
+        self.simulate(lambda *a:True)
+        (u.ROOT.parent/'test_minutes.py').write_text('my changes')
+        with self.assertRaises(ValueError):self.install()
+        self.assertEqual(self.path.read_text(),self.old)
+        self.assertFalse((u.ROOT/'timer.py').exists())
+
+    def test_rollback(self):
+        self.simulate(lambda *a:True)
+        original=u.os.link
+        def fail_last(src,dst):
+            if dst.name=='test_minutes.py':raise OSError('disk error')
+            original(src,dst)
+        with patch.object(u.os,'link',side_effect=fail_last),self.assertRaisesRegex(ValueError,'rolled back'):
+            self.install()
+        self.assertEqual(self.path.read_text(),self.old)
+        self.assertFalse((u.ROOT/'timer.py').exists())
+        self.assertTrue(u.pending(self.desk))
+
+    def test_require_test(self):
+        self.setup_project()
+        data=json.loads(self.replies[0])
+        data['files'].pop()
+        with patch.object(p,'route',return_value=('Ollama','test',{})),patch.object(p,'answer',return_value=json.dumps(data)):
+            with self.assertRaises(ValueError):u.plan('create timer',self.tree)

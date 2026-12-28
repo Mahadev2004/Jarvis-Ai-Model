@@ -6,6 +6,10 @@
 
 Press **F10 → Local tools** to select an Ollama model, discover Claude integrations and set your document folder. Say “Jarvis, open” followed by an installed app name. Read [Personal setup and voice commands](PERSONAL.md) for Pilot, automations, device pairing, OAuth and the local n8n lessons.
 
+### Building new features by voice
+
+Say “Jarvis, develop a new feature that adds a focus timer to the widget”. Review the proposed files and combined diff. After approval JARVIS publishes one branch and pull request. Review Windows checks and merge before requesting installation. This local development flow is separate from the legacy Mark self_upgrade plugin. See [multi-file upgrades](PERSONAL.md#reviewed-jarvis-upgrades).
+
 ## Start on Windows
 
 1. Install [64-bit Python](https://www.python.org/downloads/windows/) 3.11, 3.12 or 3.13 with the Python launcher. I recommend 3.11. If you already have one of these versions, skip this step.
