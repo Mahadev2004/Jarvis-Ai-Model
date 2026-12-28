@@ -1,7 +1,7 @@
 name: Windows installation
 on:
   push:
-    branches: [windows-install-check, main, integration/assistant-workspace]
+    branches: [windows-install-check, main, integration/assistant-workspace, "jarvis/upgrade-*"]
     paths:
       - '*.cmd'
       - 'jarvis.py'

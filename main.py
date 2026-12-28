@@ -19,7 +19,9 @@ def command_from(text, typed=False):
         return text.strip()
     if not WAKE.search(text):
         return None
-    return " ".join(WAKE.sub(" ", text).split()).strip(" ,.:;!?।")
+    if not WAKE.sub(" ", text).strip(" ,.:;!?।"):
+        return ""
+    return " ".join(WAKE.sub(" ", text, count=1).split()).strip(" ,.:;!?।")
 
 
 class LocalChat:

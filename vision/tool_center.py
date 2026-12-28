@@ -80,12 +80,12 @@ def setup(ui,page,row,btn):
         title,ok=QInputDialog.getText(ui,'Save document','Title')
         if ok:ui.output.setPlainText(desk.write(title,job['result'],ui.output_type.currentText()))
     ui.local_input=QLineEdit()
-    ui.local_input.setPlaceholderText('Try “list Ollama models”, “teach me n8n” or “find file project report”')
+    ui.local_input.setPlaceholderText('Try “draft a proposal”, “check GitHub” or “upgrade Jarvis to …”')
     ui.output_type=QComboBox()
     ui.output_type.addItems(['docx','pdf','md','txt'])
     def submit():
         req=tools.command(ui.local_input.text())
-        if not req:raise ValueError('Try one of the examples in PERSONAL.md.')
+        if not req:req={'action':'auto_task','text':ui.local_input.text()}
         if req.get('format')!='pdf':req['format']=ui.output_type.currentText()
         dispatch(ui,req)
     ui.local_input.returnPressed.connect(lambda:ui.safe(submit))
@@ -131,7 +131,9 @@ def install(main,stage):
                 return previous(parameters,*args,**kwargs)
             original.handler=open_app
         registry._actions['jarvis_personal']=ActionRecord(name='jarvis_personal',tier='core',valid=True,
-            description=('For explicit personal desktop requests use this instead of shell or other apps. Use discover_app with the exact spoken app name in text, including unfamiliar apps. Claude Pro is open_claude or brave_claude. Claude Code uses local Ollama. '
+            description=('For tasks without a specified agent, including drafting, explaining and programming, use auto_task with the complete original request in text. Never use shell for these. '
+            'Use upgrade_jarvis only for explicit requests to modify JARVIS itself, including the requested change in text. Use connect_github to sign in, github_status to check GitHub and install_upgrade only on an explicit install request. '
+            'For explicit personal desktop requests use this instead of shell or other apps. Use discover_app with the exact spoken app name in text, including unfamiliar apps. Claude Pro is open_claude or brave_claude. Claude Code uses local Ollama. '
             'check_tools rescans installed tools. select_agent selects a Claude integration by exact name. open_agent opens the reverse engineering agent with the full requested task in text. Use learn_n8n for lessons, build_workflow for a manual local Ollama workflow, run_workflow for a named webhook. '
             'For file commands text is a filename. generate_document drafts locally from a topic. save_document saves supplied text exactly. save_last saves the last local tool answer. '
             'For privacy never include passwords or tokens. Pilot opens the review screen only.'),

@@ -62,10 +62,16 @@ def inspect_models(models):
     except (httpx.HTTPError,OSError):pass
 
 
-def select_model(models,stats,preferred=None,cli=False):
+def select_model(models,stats,preferred=None,cli=False,task=''):
     preferred=preferred or preferences().get('model') or os.getenv('JARVIS_OLLAMA_MODEL')
     def capabilities(m):return CAPABILITIES.get((m['name'],m.get('digest')),())
-    ordered=sorted(models,key=lambda m:(m['name']!=preferred,cli and 'tools' not in capabilities(m),m.get('size',0)))
+    def rank(m):
+        name=m['name'].lower()
+        specialist=(r'cod(?:e|er|ing)|devstral|starcoder' if coding_task(task) else
+                    r'reason|deepseek-r1|math|qwq' if re.search(r'\b(math|calculate|solve|proof|equation)\b',task,re.I) else '')
+        penalty=not re.search(specialist,name) if specialist else bool(task and re.search(r'coder|starcoder|devstral',name))
+        return (name!=str(preferred).lower(),cli and 'tools' not in capabilities(m),penalty,m.get('size',0))
+    ordered=sorted(models,key=rank)
     for m in ordered:
         if preferred and m['name']!=preferred:continue
         caps=capabilities(m)
@@ -76,7 +82,7 @@ def select_model(models,stats,preferred=None,cli=False):
 
 
 def coding_task(task):
-    return re.search(r'\b(code|debug|refactor|design|reason|implementation|algorithm|architecture|python|analyse|analyze)\b',task,re.I)
+    return re.search(r'\b(code|debug|refactor|implement|implementation|algorithm|python|javascript|typescript|sql|programming|function|script|unit tests?|bug|stack trace|codebase)\b',task,re.I)
 
 
 def choose(task,requested,stats,local,claude):
@@ -114,7 +120,10 @@ def route(task,requested):
         preferred=preferences().get('model') or os.getenv('JARVIS_OLLAMA_MODEL')
         cli=requested=='Claude Code' or (requested=='Auto' and coding_task(task) and tools_module().executable('Claude Code',preferences()))
         if not preferred and cli:preferred=tools_module().cli_preference(models)
-        local=select_model(models,stats,preferred,bool(cli))
+        local=select_model(models,stats,preferred,bool(cli),task)
+        if requested=='Auto' and cli and not local:
+            requested='Local only'
+            local=select_model(models,stats,task=task)
     except (httpx.HTTPError,ValueError,KeyError,OSError):local=None
     engine,model=choose(task,requested,stats,local,tools_module().executable('Claude Code',preferences()))
     return engine,model,stats
