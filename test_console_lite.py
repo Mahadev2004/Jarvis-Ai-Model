@@ -22,7 +22,10 @@ class ConsoleTests(unittest.TestCase):
         client = http.client.HTTPConnection(*self.http.server_address, timeout=3)
         options = {"Origin": f"http://127.0.0.1:{self.http.server_port}",
                    "Content-Type": "application/json", **headers}
-        client.request(method, path, json.dumps(data), options)
+        # An absent payload must not send literal JSON null. On Windows, unread
+        # bytes can reset the socket before the client receives a rejection.
+        body = None if data is None else json.dumps(data)
+        client.request(method, path, body, options)
         response = client.getresponse()
         result = response.status, response.read()
         client.close()
