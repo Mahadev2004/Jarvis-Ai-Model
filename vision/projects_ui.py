@@ -67,7 +67,7 @@ class Projects(QDialog):
             button('Reopen', lambda: self.change('Open')),
             button('Cancel local task', lambda: self.change('Cancelled')))
         self.editor = QPlainTextEdit()
-        self.editor.setMaximumHeight(86)
+        self.editor.setMaximumHeight(64)
         self.editor.setPlaceholderText('Write a task or note. Saving here keeps it on this device.')
         row(self.editor, button('Save note', lambda: self.add('Note')),
             button('Add task', lambda: self.add('Task')))
@@ -96,8 +96,9 @@ class Projects(QDialog):
         row(self.source, self.fetch,button('Save digest',self.digest),button('Stop Pilot',self.stop.set))
         self.output = QPlainTextEdit()
         self.output.setReadOnly(True)
+        self.output.setMinimumHeight(120)
         self.output.setPlaceholderText('Results appear here. Your project stays on this device unless you approve sharing.')
-        root.addWidget(self.output)
+        root.addWidget(self.output,2)
         self.state = QLabel()
         self.state.setTextFormat(Qt.TextFormat.PlainText)
         self.state.setWordWrap(True)
@@ -192,8 +193,8 @@ class Projects(QDialog):
 
         def run():
             try:
-                result = json.dumps(operation(), indent=2, ensure_ascii=False)
-                message = 'Finished. Review specialist results in the inbox.'
+                result = native.display(operation())
+                message = 'Finished. Specialist results are available in Review inbox.'
             except (RuntimeError,ValueError) as exc:
                 message, result = str(exc), ''
             except Exception:
@@ -237,7 +238,7 @@ class Projects(QDialog):
 
     def digest(self):
         p=self.name()
-        body=json.dumps(self.dashboard(p),ensure_ascii=False,indent=2)
+        body=native.display(self.dashboard(p))
         self.desk.log(p,'Digest',body)
         self.output.setPlainText(body)
 

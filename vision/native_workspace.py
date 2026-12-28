@@ -24,6 +24,28 @@ DEFAULTS = {'Funnel':['Lead','Stage','Amount','Next step'],
             'Operations':['Process','Owner','Status','Next action']}
 
 
+def display(value,depth=0):
+    """Plain text output, including nested agent results. Never interpret HTML."""
+    pad='  '*depth
+    if isinstance(value,list):
+        if not value:return pad+'None'
+        return ('\n\n' if not depth else '\n').join(display(v,depth) for v in value)
+    if isinstance(value,dict):
+        if not value:return pad+'None'
+        if set(value)=={'id','text'}:
+            return pad+value['text']+'  ·  '+value['id'][:8]
+        if set(value)=={'step','action','after'}:
+            return pad+str(value['step'])+'. '+value['action']
+        lines=[]
+        for k,v in value.items():
+            if isinstance(v,(list,dict)) or k in ROLES or (isinstance(v,str) and '\n' in v):
+                lines.append(pad+str(k)+'\n'+display(v,depth+1))
+            else:
+                lines.append(pad+str(k)+'  ·  '+str(v))
+        return ('\n\n' if not depth else '\n').join(lines)
+    return pad+str(value).replace('\n','\n'+pad)
+
+
 def now():
     return datetime.now(timezone.utc).isoformat(timespec='seconds')
 
@@ -258,7 +280,7 @@ class Desk:
             data=self.metrics(p)
         else:
             data={'code markers':re.findall(r'(?im)^.*(?:TODO|FIXME|raise |assert ).*$',brief['request'])}
-        return json.dumps(data,ensure_ascii=False,indent=2)
+        return display(data)
 
     def decide(self,p,key,accept):
         with closing(sqlite3.connect(self.db.path)) as conn,conn:

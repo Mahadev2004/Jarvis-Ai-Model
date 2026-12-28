@@ -7,7 +7,7 @@ from PyQt6.QtGui import QColor, QPen, QBrush
 from PyQt6.QtWidgets import (QSlider,QDialog,QVBoxLayout,QHBoxLayout,QPushButton,QLineEdit,
     QInputDialog,QFormLayout,QPlainTextEdit,QListWidget,QComboBox,QGraphicsScene,
     QGraphicsView,QGraphicsItem,QLabel,QDialogButtonBox,QFileDialog,QMessageBox)
-from native_workspace import ROLES
+from native_workspace import ROLES, display
 
 
 def panel(ui,title):
@@ -44,7 +44,7 @@ def modules(ui):
         view.keys=list(cards)
         for c in cards.values():
             view.addItem('  ·  '.join(c.values()))
-        metrics.setPlainText(json.dumps(desk.metrics(p),ensure_ascii=False,indent=2))
+        metrics.setPlainText(display(desk.metrics(p)))
     def custom():
         name,ok=QInputDialog.getText(d,'New module','Module name')
         if not ok:return
