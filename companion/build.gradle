@@ -4,7 +4,7 @@ plugins {
 }
 android {
     namespace 'in.jarvis.link'
-    compileSdk 37
+    compileSdk 36
     defaultConfig {
         applicationId 'in.jarvis.link'
         minSdk 28
