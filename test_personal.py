@@ -16,26 +16,26 @@ class Personal(TestCase):
         self.jobs=p.Jobs(self.db)
 
     def test_routing(self):
-        self.assertEqual(p.choose('write code','Auto',FREE,'m',True)[0],'Claude')
+        self.assertEqual(p.choose('write code','Auto',FREE,'m',True)[0],'Claude Code')
         self.assertEqual(p.choose('write code','Local only',FREE,'m',True)[0],'Ollama')
-        self.assertEqual(p.choose('test','Auto',dict(FREE,gpu=95),'m',False)[0],'Gemini')
+        with self.assertRaises(ValueError):p.choose('test','Auto',dict(FREE,gpu=95),'m',False)
         for stat in [dict(FREE,ram=1),dict(FREE,battery=9),dict(FREE,cpu=95),dict(FREE,vram=400)]:
             with self.assertRaises(ValueError):p.choose('task','Local only',stat,'m',True)
         with self.assertRaises(ValueError):p.choose('task','Local only',FREE,None,True)
 
     def test_small_model(self):
-        with patch.dict(os.environ,{'JARVIS_OLLAMA_MODEL':''}):
+        with patch.dict(os.environ,{'JARVIS_OLLAMA_MODEL':''}),patch.object(p,'preferences',return_value={}):
             self.assertEqual(p.select_model([{'name':'m','size':3*2**30},{'name':'x','size':15*2**30}],FREE),'m')
 
     def test_recovery(self):
         key=self.jobs.add('a','task')
         self.jobs.start(key,'Ollama','m')
-        with self.assertRaises(ValueError):self.jobs.start(key,'Claude','')
+        with self.assertRaises(ValueError):self.jobs.start(key,'Claude Code','')
         with patch.object(p,'SESSION','new'):
             jobs=p.Jobs(self.db)
             self.assertEqual(jobs.rows('a')[0]['state'],'Interrupted')
             self.assertEqual(jobs.rows('b'),[])
-            jobs.start(key,'Claude','')
+            jobs.start(key,'Claude Code','')
             jobs.cancel(key)
             self.assertEqual(jobs.finish(key,'late result'),0)
 

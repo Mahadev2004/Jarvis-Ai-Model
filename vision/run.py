@@ -27,6 +27,8 @@ if __name__ == "__main__":
         def __init__(self,*args,**kwargs):
             super().__init__(*args,**kwargs)
             self.vision=self._win.stage
+            import tool_center
+            tool_center.install(main,self.vision)
             try:
                 from phone_link import install
                 self.vision.phone=install(main,self.vision.incoming.emit)

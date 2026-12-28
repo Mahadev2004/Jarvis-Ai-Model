@@ -108,8 +108,9 @@ def main():
             started = time.monotonic()
             try:
                 from vision.lab_sites import destination, launch, control
+                from vision.desk_tools import classic
                 target = destination(cmd)
-                reply = launch(target, connected=True) if target else (control(cmd) or router.handle(cmd, brain=chat))
+                reply = launch(target, connected=True) if target else (classic(cmd) or control(cmd) or router.handle(cmd, brain=chat))
             except Exception as exc:
                 print("Command unavailable:", exc)
                 continue

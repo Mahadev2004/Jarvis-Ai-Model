@@ -11,7 +11,7 @@ from pathlib import Path
 import httpx
 
 BASE='http://127.0.0.1:11434'
-ROUTES=['Auto','Local only','Ollama','Claude','Gemini','Paired computer']
+ROUTES=['Auto','Local only','Ollama','Claude Code','Gemini','Paired computer']
 SESSION=uuid.uuid4().hex
 LOCK=threading.RLock()
 
@@ -20,7 +20,7 @@ def ollama_models():
     with httpx.Client(trust_env=False,timeout=2) as client:
         r=client.get(BASE+'/api/tags')
         r.raise_for_status()
-        return r.json()['models']
+        return [m for m in r.json()['models'] if not m.get('remote_model') and not m.get('remote_host') and 'cloud' not in m['name'].lower()]
 
 
 def resources():
@@ -45,7 +45,7 @@ def pressure(s):
 
 
 def select_model(models,stats):
-    preferred=os.getenv('JARVIS_OLLAMA_MODEL')
+    preferred=os.getenv('JARVIS_OLLAMA_MODEL') or preferences().get('model')
     ordered=sorted(models,key=lambda m:(m['name']!=preferred,m.get('size',0)))
     for m in ordered:
         if preferred and m['name']!=preferred:continue
@@ -60,21 +60,34 @@ def choose(task,requested,stats,local,claude):
         if not local:raise ValueError('No suitable local Ollama model available. Nothing was sent.')
         if pressure(stats):raise ValueError('Local resources are busy. Retry when load falls.')
         return 'Ollama',local
+    if requested=='Claude Code':
+        if not claude or not local or pressure(stats):raise ValueError('Check local Claude Code, Ollama model and available resources.')
+        return 'Claude Code',local
     if requested!='Auto':
-        if requested=='Claude' and not claude:raise ValueError('Configure Claude or install and sign into Claude Code.')
+        if requested=='Claude Code' and not claude:raise ValueError('Configure Claude Code in Local tools.')
         return requested,''
-    if re.search(r'\b(code|debug|refactor|design|reason|implementation|algorithm|architecture|python|analyse|analyze)\b',task,re.I) and claude:
-        return 'Claude',''
+    if re.search(r'\b(code|debug|refactor|design|reason|implementation|algorithm|architecture|python|analyse|analyze)\b',task,re.I) and claude and local and not pressure(stats):
+        return 'Claude Code',local
     if local and not pressure(stats):return 'Ollama',local
-    return 'Gemini',''
+    raise ValueError('No local capacity. Queue for later or explicitly select Gemini.')
+
+
+def tools_module():
+    if __package__:from . import desk_tools
+    else:import desk_tools
+    return desk_tools
+
+
+def preferences():
+    try:return tools_module().Desk().settings
+    except Exception:return {}
 
 
 def route(task,requested):
     stats=resources()
     try:local=select_model(ollama_models(),stats)
     except (httpx.HTTPError,ValueError,KeyError,OSError):local=None
-    engine,model=choose(task,requested,stats,local,shutil.which('claude') or
-                        (os.getenv('ANTHROPIC_API_KEY') and os.getenv('JARVIS_ANTHROPIC_MODEL')))
+    engine,model=choose(task,requested,stats,local,tools_module().executable('Claude Code',preferences()))
     return engine,model,stats
 
 
@@ -94,16 +107,16 @@ def answer(task,engine,model='',peer=None):
         return local_answer(task,model)
     if engine=='Paired computer':
         return peer.ask(task)
-    if engine=='Claude':
-        if os.getenv('ANTHROPIC_API_KEY') and os.getenv('JARVIS_ANTHROPIC_MODEL'):
-            if __package__:from .native_workspace import alternate
-            else:from native_workspace import alternate
-            return alternate('Claude','Engineering',task)
+    if engine=='Claude Code':
+        if pressure(resources()):raise ValueError('Computer busy.')
         import tempfile
+        tools=tools_module()
+        path=tools.executable('Claude Code',preferences())
+        if not path or not model or 'cloud' in model.lower():raise ValueError('Local Claude Code and Ollama model required.')
         with tempfile.TemporaryDirectory() as cwd:
-            response=subprocess.run([shutil.which('claude'),'-p','--tools','','--no-session-persistence'],
-                input=task,capture_output=True,text=True,encoding='utf8',timeout=180,cwd=cwd)
-            if response.returncode:raise ValueError('Claude Code failed. Check sign-in and quota.')
+            response=subprocess.run([path,'-p','--model',model,'--tools','','--no-session-persistence'],
+                input=task,capture_output=True,text=True,encoding='utf8',timeout=240,cwd=cwd,env=tools.local_env(model))
+            if response.returncode:raise ValueError('Local Claude Code failed. Check model compatibility.')
             return response.stdout.strip()
     if engine!='Gemini':raise ValueError('Unsupported engine.')
     from core import gemini

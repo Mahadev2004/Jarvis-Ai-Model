@@ -41,6 +41,7 @@ class Controls(QPushButton):
 
 class Stage(QWidget):
     incoming=pyqtSignal(str)
+    tool_call=pyqtSignal(dict)
 
     def phone_notice(self,text):
         self.notice(text)
@@ -110,6 +111,7 @@ class Stage(QWidget):
         self.shortcut = QShortcut(QKeySequence("F8"),win)
         self.shortcut.activated.connect(self.settings_menu)
         self.grabGesture(Qt.GestureType.PinchGesture)
+        self.tool_call.connect(self.local_tool)
         self.personal=None
         self.personal_allowed=False
         self.watch_worker=None
@@ -233,6 +235,19 @@ class Stage(QWidget):
     def ready_personal(self):
         return self.win._ready and self.win._lock_screen.isHidden() and self.win._overlay is None
 
+    def local_tool(self,req):
+        if not self.ready_personal():return
+        compact=getattr(self.win,'compact',None)
+        if compact and compact.isVisible():compact.restore()
+        self.open_personal()
+        ui=self.personal
+        page={'personal':0,'pilot':1,'automation':2,'accounts':3,'devices':4}.get(req['action'],5)
+        ui.tabs.setCurrentIndex(page)
+        if page==1:ui.goal.setPlainText(req.get('text',''))
+        if page==5:
+            import tool_center
+            ui.safe(lambda:tool_center.dispatch(ui,req))
+
     def open_personal(self):
         if not self.ready_personal():return
         self.personal_allowed=True
@@ -290,8 +305,8 @@ class Stage(QWidget):
         self.settings_popup.raise_()
 
     def tick(self):
+        self.personal_allowed=self.ready_personal()
         if self.personal is not None:
-            self.personal_allowed=self.ready_personal()
             if not self.personal_allowed:
                 self.personal.stop.set()
                 self.personal.hide()

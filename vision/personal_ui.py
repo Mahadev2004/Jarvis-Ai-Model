@@ -106,6 +106,8 @@ class Center(QDialog):
         devices.addWidget(QLabel('Offer a local Ollama model for one hour on a trusted private network.'))
         row(devices,btn('Resources',self.resources),btn('Offer compute',self.host),btn('Pair',self.pair),btn('Disconnect all',self.unpair))
         devices.addStretch()
+        import tool_center
+        tool_center.setup(self,page,row,btn)
         self.output=QPlainTextEdit()
         self.output.setReadOnly(True)
         self.output.setPlaceholderText('Responses and checkpoints appear here.')
@@ -185,6 +187,8 @@ class Center(QDialog):
             try:
                 result=fn()
                 if not isinstance(result,str):result=json.dumps(result,indent=2,ensure_ascii=False)
+            except ValueError as exc:
+                result=str(exc)[:240] if type(exc)==ValueError else 'Invalid response. Check the provider configuration.'
             except Exception as exc:
                 result=type(exc).__name__+' · Could not finish. Check the model, account, connection and permissions.'
             self.finished_job.emit(result[:60000])

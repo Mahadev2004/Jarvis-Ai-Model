@@ -1,0 +1,112 @@
+"""Local app settings and shared voice command entry."""
+from pathlib import Path
+import re
+import json
+from PyQt6.QtCore import QStandardPaths,Qt
+from PyQt6.QtWidgets import QLineEdit,QFileDialog,QInputDialog,QComboBox,QLabel
+import desk_tools as tools
+import personal
+
+
+def setup(ui,page,row,btn):
+    tab=page('Local tools')
+    ui.localdesk=tools.Desk(ui.jobs.db)
+    desk=ui.localdesk
+    default=QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DocumentsLocation)
+    if default and 'output' not in desk.settings:desk.save('output',str(Path(default)/'JARVIS'))
+    def choose_folder(setting):
+        path=QFileDialog.getExistingDirectory(ui,'Choose trusted folder')
+        if not path:return
+        if setting=='roots':
+            desk.save(setting,sorted(set(desk.settings.get(setting,[])+[path])))
+        else:desk.save(setting,path)
+        ui.output.setPlainText('Selected '+path)
+    def choose_app():
+        name,ok=QInputDialog.getItem(ui,'Application','Select local application',tools.APPS,0,False)
+        if not ok:return
+        path,_=QFileDialog.getOpenFileName(ui,'Choose a trusted executable for '+name)
+        if path and ui.approve('Trust this application for local voice commands?',path):
+            desk.save(name,path)
+            if name=='Reverse agent':desk.save('registration','')
+    def scan():
+        names=tools.registrations(desk.settings.get('project'))
+        if not names:raise ValueError('No named integrations found. Select the Claude project folder or locate a standalone agent.')
+        name,ok=QInputDialog.getItem(ui,'Claude Code','Which integration should “reverse engineering agent” open?',names,0,False)
+        if ok:
+            desk.save('registration',name)
+            ui.output.setPlainText('Alias saved · '+name)
+    def select():
+        names=[m['name'] for m in personal.ollama_models()]
+        if not names:raise ValueError('No local Ollama models found.')
+        name,ok=QInputDialog.getItem(ui,'Local model','Ollama and Claude Code',names,0,False)
+        if ok:
+            desk.save('model',name)
+            ui.output.setPlainText('Using '+name)
+    def hook():
+        name,ok=QInputDialog.getText(ui,'Local n8n','Spoken workflow name')
+        if not ok or not tools.norm(name):return
+        path,ok=QInputDialog.getText(ui,'Local n8n','Production webhook path after /webhook/ (empty removes it)')
+        if not ok:return
+        hooks=desk.settings.get('hooks',{})
+        if path:
+            if not re.fullmatch('[A-Za-z0-9_-]{1,100}',path):raise ValueError('Use one path segment, no URL or secrets.')
+            hooks[tools.norm(name)]=path
+        else:hooks.pop(tools.norm(name),None)
+        desk.save('hooks',hooks)
+        ui.output.setPlainText('Registered workflows · '+', '.join(hooks))
+    def show():
+        d=tools.Desk(ui.jobs.db)
+        info={k:tools.executable(k,d.settings) or 'Choose executable' for k in tools.APPS}
+        info.update({'Selected Ollama model':d.settings.get('model'),'Claude integration':d.settings.get('registration'),
+            'Search locations':list(map(str,d.roots())),'Save to':str(d.folder()),'Workflows':list(d.settings.get('hooks',{}))})
+        ui.output.setPlainText(json.dumps(info,indent=2,ensure_ascii=False))
+    def save_selected():
+        job=ui.selected()
+        if job['state']!='Done' or not job['result']:raise ValueError('Select a completed job on the Tasks tab.')
+        title,ok=QInputDialog.getText(ui,'Save document','Title')
+        if ok:ui.output.setPlainText(desk.write(title,job['result'],ui.output_type.currentText()))
+    ui.local_input=QLineEdit()
+    ui.local_input.setPlaceholderText('Try “list Ollama models”, “teach me n8n” or “find file project report”')
+    ui.output_type=QComboBox()
+    ui.output_type.addItems(['docx','pdf','md','txt'])
+    def submit():
+        req=tools.command(ui.local_input.text())
+        if not req:raise ValueError('Try one of the examples in PERSONAL.md.')
+        if req['format']!='pdf':req['format']=ui.output_type.currentText()
+        dispatch(ui,req)
+    ui.local_input.returnPressed.connect(lambda:ui.safe(submit))
+    row(tab,ui.local_input,btn('Run',submit))
+    row(tab,btn('Setup status',show),btn('Locate app',choose_app),btn('Ollama model',select))
+    row(tab,btn('Claude project',lambda:choose_folder('project')),btn('Detect Claude agents',scan),btn('n8n webhook',hook))
+    row(tab,btn('Add folder',lambda:choose_folder('roots')),btn('Save folder',lambda:choose_folder('output')),ui.output_type,btn('Save selected result',save_selected))
+    row(tab,btn('Learn n8n',lambda:ui.output.setPlainText('\n\n'.join(tools.LESSONS))),btn('Open n8n',lambda:dispatch(ui,{'action':'open_n8n'})))
+    tab.addStretch()
+
+
+def dispatch(ui,req):
+    def work():
+        return tools.run(req,lambda title,text:ui.ask(title,text),ui.jobs.db)
+    ui.begin(work)
+
+
+def install(main,stage):
+    from core.action_loader import ActionRecord
+    discover=main.discover_actions
+    def tool(parameters):
+        if main.inputlock.held() or not stage.personal_allowed:return 'Device locked or not ready.'
+        if parameters.get('action') not in tools.TOOLS:return 'Unsupported action.'
+        stage.tool_call.emit(dict(parameters))
+        return 'Request sent to JARVIS Personal on the laptop. Results and approvals stay there. Do not repeat it or claim it succeeded.'
+    def discover_with_local(*args,**kwargs):
+        registry=discover(*args,**kwargs)
+        registry._actions['jarvis_personal']=ActionRecord(name='jarvis_personal',tier='core',valid=True,
+            description=('For explicit personal desktop requests use this instead of shell or other apps. Claude Pro is open_claude or brave_claude. Claude Code uses local Ollama. '
+            'open_agent launches the configured reverse engineering agent. Use learn_n8n for lessons, build_workflow for a manual local Ollama workflow, run_workflow for a named webhook. '
+            'For file commands text is a filename. generate_document drafts locally from a topic. save_document saves supplied text exactly. save_last saves the last local tool answer. '
+            'For privacy never include passwords or tokens. Pilot opens the review screen only.'),
+            parameters={'type':'OBJECT','properties':{'action':{'type':'STRING','enum':tools.TOOLS},
+                'text':{'type':'STRING','description':'Task, model, filename, message or document text'},
+                'title':{'type':'STRING','description':'Document title or registered workflow name'},
+                'format':{'type':'STRING','enum':['docx','pdf','md','txt']}},'required':['action']},handler=tool)
+        return registry
+    main.discover_actions=discover_with_local
