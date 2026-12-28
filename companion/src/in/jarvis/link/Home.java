@@ -13,6 +13,7 @@ import org.json.*;
 import java.util.*;
 
 public class Home extends Activity {
+    Automation automation;
     final PhoneAI ai=new PhoneAI(this);
     TextView status,history;
     Button pair,options,send;
@@ -46,6 +47,7 @@ public class Home extends Activity {
     }
     public void onCreate(Bundle state){
         super.onCreate(state);
+        automation=new Automation(this);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(0xff070a16);
         root.setOnApplyWindowInsetsListener((v,in)->{
@@ -78,6 +80,8 @@ public class Home extends Activity {
         root.addView(strip);
         LinearLayout tools=new LinearLayout(this);
         strip.addView(tools);
+        tools.addView(button("Auto",v->automation.menu()));
+        tools.addView(button("Stop",v->automation.stop(true)));
         tools.addView(button("AI",v->ai.menu()));
         tools.addView(button("On phone",v->local()));
         tools.addView(button("Projects",v->project()));
@@ -122,7 +126,7 @@ public class Home extends Activity {
         if(steps.length>8){line("Pilot","Use up to eight steps.");return;}
         for(int i=0;i<steps.length;i++){
             String c=steps[i].trim().toLowerCase(Locale.ROOT);
-            boolean inline=c.matches("battery|flashlight (on|off)|volume ([0-9]{1,2}|100)%?|play pause|next track|previous track|read note");
+            boolean inline=c.matches("wait ([1-9]|[12][0-9]|30)|battery|flashlight (on|off)|volume ([0-9]{1,2}|100)%?|play pause|next track|previous track|read note");
             boolean launch=c.matches("search .+|news|weather( .+)?|dial [+0-9 ]+|camera|wi-?fi|bluetooth|clock|timer ([1-9]|[1-9][0-9]|1[01][0-9]|120)( minutes?)?|open .+|alarm ([01]?[0-9]|2[0-3]):[0-5][0-9]");
             if(!inline && !(launch && i==steps.length-1)){
                 line("Pilot","Try battery then volume 30 then open Maps. End with at most one app, camera, clock, WiFi, Bluetooth, alarm 07:30 or timer 5. Media controls include play pause, next track and previous track.");
@@ -131,7 +135,7 @@ public class Home extends Activity {
         }
         new AlertDialog.Builder(this).setTitle("Run on this phone?").setMessage(String.join("\n",steps))
             .setPositiveButton("Run",(d,i)->{
-                for(String step:steps)if(!executeLocal(step.trim()))break;
+                automation.runSteps(steps);
             }).setNegativeButton("Cancel",null)
             .setNeutralButton(routines.getAll().containsValue(sequence)?"Forget":"Save routine",(d,i)->{
                 if(routines.getAll().containsValue(sequence)){
@@ -246,7 +250,7 @@ public class Home extends Activity {
         super.onResume();Touch.returning();Peer.home=this;Peer.io.execute(()->Peer.poll(getApplicationContext()));
     }
     public void onDestroy(){ai.clear();super.onDestroy();}
-    public void onPause(){if(ai.camera!=null)ai.camera.close();Peer.home=null;super.onPause();}
+    public void onPause(){automation.stop(false);if(ai.camera!=null)ai.camera.close();Peer.home=null;super.onPause();}
     void scan(){
         if(checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[]{Manifest.permission.CAMERA},1);
@@ -264,9 +268,9 @@ public class Home extends Activity {
         super.onActivityResult(request,code,data);
         if(code!=RESULT_OK||data==null)return;
         if(request==7){ClipData clips=data.getClipData(); if(clips==null)ai.confirm(data.getData(),null);else if(clips.getItemCount()==2)ai.confirm(clips.getItemAt(0).getUri(),clips.getItemAt(1).getUri());else line("Phone","Select one or two photos.");return;}
-        if(request==2){
+        if(request==2||request==12){
             ArrayList<String> words=data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
-            if(words!=null&&!words.isEmpty())entry.setText(words.get(0));
+            if(words!=null&&!words.isEmpty()){entry.setText(words.get(0));if(request==12)pilot();}
         }else if(request==1){
             String raw=data.getStringExtra("qr");
             try{
