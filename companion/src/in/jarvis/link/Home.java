@@ -246,7 +246,7 @@ public class Home extends Activity {
         super.onResume();Touch.returning();Peer.home=this;Peer.io.execute(()->Peer.poll(getApplicationContext()));
     }
     public void onDestroy(){ai.clear();super.onDestroy();}
-    public void onPause(){Peer.home=null;super.onPause();}
+    public void onPause(){if(ai.camera!=null)ai.camera.close();Peer.home=null;super.onPause();}
     void scan(){
         if(checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[]{Manifest.permission.CAMERA},1);
@@ -254,6 +254,7 @@ public class Home extends Activity {
     }
     public void onRequestPermissionsResult(int request,String[] permissions,int[] grants){
         super.onRequestPermissionsResult(request,permissions,grants);
+        if(request==8&&grants.length>0&&grants[0]==0){ai.camera=new PairCamera(this);ai.camera.open();}
         if(request==4&&grants.length>0&&grants[0]==0&&pendingTorch!=null){
             executeLocal(pendingTorch);pendingTorch=null;
         }

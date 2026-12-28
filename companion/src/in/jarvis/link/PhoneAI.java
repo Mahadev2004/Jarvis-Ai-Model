@@ -23,10 +23,11 @@ final class PhoneAI {
     private volatile boolean busy=false;
     private JSONArray turns=new JSONArray();
     private int generation=0;
+    PairCamera camera;
     private String question;
     PhoneAI(Home h){home=h;}
     void menu(){
-        String[] options={"Ask Gemini","Ask with a photo","Set session key and model",speak?"Stop spoken replies":"Read replies aloud offline","Clear session","Touch controls","Offline Gemma"};
+        String[] options={"Ask Gemini","Ask with a photo","Set session key and model",speak?"Stop spoken replies":"Read replies aloud offline","Clear session","Touch controls","Offline Gemma","Ask with both cameras"};
         new AlertDialog.Builder(home).setTitle("JARVIS on this phone")
             .setItems(options,(d,i)->{
                 if(i==2){configure();return;}
@@ -38,6 +39,7 @@ final class PhoneAI {
                 if(key.isEmpty()){configure();return;}
                 question=home.entry.getText().toString().trim();
                 if(question.isEmpty() || question.length()>4000){home.line("Phone","Type or dictate a question up to 4,000 characters.");return;}
+                if(i==7){camera=new PairCamera(home);camera.open();return;}
                 if(i==0)confirm(null,null);
                 else try{home.startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE),7);}
                 catch(Exception e){home.line("Phone","Photo picker unavailable.");}
@@ -61,11 +63,12 @@ final class PhoneAI {
                 clear();key=value;model=name;home.line("Phone","Session ready. Choose Ask Gemini.");
             }).show();
     }
-    void confirm(Uri photo,Uri second){
+    void confirm(Uri photo,Uri second){confirm(photo,second,null);}
+    void confirm(Uri photo,Uri second,String[] pair){
         if(question==null || key.isEmpty())return;
         final String q=question;
         new AlertDialog.Builder(home).setTitle("Send to Google Gemini?")
-            .setMessage(q+"\n\nIncludes "+turns.length()/2+" recent text exchanges"+(photo==null?".":(second==null?" and one selected photo.":" and two selected photos.")))
+            .setMessage(q+"\n\nIncludes "+turns.length()/2+" recent text exchanges"+(pair!=null?" and both camera frames.":photo==null?".":(second==null?" and one selected photo.":" and two selected photos.")))
             .setNegativeButton("Cancel",null).setPositiveButton("Send",(d,i)->{
                 if(busy)return;
                 busy=true;
@@ -75,7 +78,7 @@ final class PhoneAI {
                 home.line("You",q);home.entry.setText("");
                 new Thread(()->{
                     try{
-                        String reply=request(token,id,memory,q,photo,second);
+                        String reply=request(token,id,memory,q,photo,second,pair);
                         home.runOnUiThread(()->{
                             if(current!=generation||home.isDestroyed())return;
                             try{
@@ -109,11 +112,12 @@ final class PhoneAI {
             return Base64.encodeToString(jpeg.toByteArray(),Base64.NO_WRAP);
         }
     }
-    private String request(String token,String id,JSONArray memory,String q,Uri photo,Uri second)throws Exception{
+    private String request(String token,String id,JSONArray memory,String q,Uri photo,Uri second,String[] pair)throws Exception{
         JSONObject message=turn("user",q);
         if(photo!=null)message.getJSONArray("parts").put(new JSONObject().put("inline_data",
             new JSONObject().put("mime_type","image/jpeg").put("data",photoData(photo))));
         if(second!=null)message.getJSONArray("parts").put(new JSONObject().put("inline_data",new JSONObject().put("mime_type","image/jpeg").put("data",photoData(second))));
+        if(pair!=null)for(String image:pair)message.getJSONArray("parts").put(new JSONObject().put("inline_data",new JSONObject().put("mime_type","image/jpeg").put("data",image)));
         JSONObject payload=new JSONObject().put("contents",new JSONArray(memory.toString()).put(message))
             .put("generationConfig",new JSONObject().put("maxOutputTokens",2048));
         HttpURLConnection conn=(HttpURLConnection)new URL("https://generativelanguage.googleapis.com/v1beta/models/"+id+":generateContent").openConnection();
