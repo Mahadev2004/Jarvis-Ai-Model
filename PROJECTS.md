@@ -23,7 +23,7 @@ Gemini uses the existing desktop setup. To enable optional specialist providers 
 | Provider | Key variable | Model variable |
 | --- | --- | --- |
 | OpenAI | OPENAI_API_KEY | JARVIS_OPENAI_MODEL |
-| Claude | ANTHROPIC_API_KEY | JARVIS_ANTHROPIC_MODEL |
+| Claude Code in F10 | Local Ollama | Select a model in Local tools |
 | NVIDIA | NVIDIA_API_KEY | JARVIS_NVIDIA_MODEL |
 
 **Connect local agent** generates a private stdio MCP configuration. Paste it into a trusted local MCP client only. The client starts the bundled tool automatically. Keep this configuration private. Reader can search the project and list open tasks. Contributor can also propose notes. Tasks only can list open tasks. Worker can only claim explicitly assigned tasks and submit results. Existing legacy grants retain Contributor permissions until changed or revoked. Proposals require human review. Use **Revoke local agent** to invalidate the grant. This is not a sandbox for processes running as your OS user. There is no public endpoint.
@@ -57,14 +57,18 @@ Services can charge for usage. No provider account is provisioned by the update.
 
 - **Screen to Pilot** takes a local primary-display screenshot after a delay. Switch to your target window. Return to F9, select Review capture and confirm the exact image and goal before sending to the configured AI provider. Use last Pilot plan places the proposed gestures in the editor. Check every coordinate and action before running. No continuous capture or background execution. Never include sensitive screens.
 
-## JARVIS Link 0.4 for Android
+## JARVIS Link 0.5 for Android
+
+**Auto** adds voice-started routines, waits of 1–30 seconds and one-time rules for charging, unplugging or crossing the 20% battery threshold. Try “battery then wait 2 then volume 30”. Save the routine in Pilot before using it with a battery event. Battery events allow media, volume, battery and wait actions only. Keep Link in the foreground. Leaving the app or tapping Stop cancels those schedules. Guided swipes also support three consecutive swipes. Return to Link to cancel. No screen reading or remote gestures.
+
+See [Personal setup](PERSONAL.md) for the Windows voice commands, model routing and F10 controls.
 
 Only install the Link review APK if using a phone. No Ultron APK is involved. Review builds use temporary keys. Back up phone notes and routines before uninstalling an older build if Android reports a signature conflict. Re-pair via the laptop QR code for laptop commands, replies, alerts or the desktop inbox. Paired mode uses your existing laptop key.
 
 - **On phone** works independently. Type or dictate battery, flashlight on, volume 30, timer 5, remind 20 stretch, alarm 07:30, open Maps, dial followed by a number, WiFi, camera, next track or note followed by text. The one local note is replaced on save. Read note and forget note manage it. Search, news and weather launch web searches. Dial opens the dialer. Device permissions and available Android apps affect results.
 - **Pilot** reviews up to eight steps joined with “then”, such as “battery then volume 30 then timer 25”. An app launch goes last. Save a routine under a name and dictate that name into Pilot. Clear the field for the routine list.
 - **AI** can ask Gemini directly and attach a selected image. This independent mode requires a session key entered on the phone and a supported model. Each prompt asks before sharing the question, recent text history and selected photo with Google. The app keeps the key in memory only. Clear session after use. Optional spoken replies use an installed offline Android voice. Dictation requests offline recognition but Android controls availability.
-- **AI → Touch controls** optionally enables one approved swipe or centre tap. Android Accessibility is powerful. Enable only when needed. Check the previous app before starting. Reopen Link during the four-second delay to cancel. Avoid sensitive screens. The service cannot retrieve window content. No remote gestures. Disable JARVIS Touch in Android settings afterwards.
+- **AI → Touch controls** optionally enables an approved swipe sequence or a centre tap. Android Accessibility is powerful. Enable only when needed. Check the previous app before starting. Reopen Link during the four-second delay to cancel. Avoid sensitive screens. The service cannot retrieve window content. No remote gestures. Disable JARVIS Touch in Android settings afterwards.
 
 - **AI → Offline Gemma** downloads the 2.48 GB Gemma 4 E2B LiteRT model once after confirmation. Keep the app open on Wi-Fi and leave at least 3 GB free for setup. The app verifies the model checksum. Subsequent single-turn text questions run locally on CPU. Empty the input and choose Offline Gemma to remove the model. Large models may exceed phone memory. [Gemma terms](https://ai.google.dev/gemma/terms) apply. No weights are included in the APK.
 - **AI → Ask with both cameras** uses visible front and rear previews on Android 11+ devices that support simultaneous cameras. Type a question and configure the phone Gemini session first. Capture both frames and confirm before sharing. If both cameras cannot open, select two photos in the image picker. This is a still-image request. No continuous video is transmitted.

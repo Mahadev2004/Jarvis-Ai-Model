@@ -2,6 +2,10 @@
 
 **[Download for Windows](https://github.com/Mahadev2004/Jarvis-Ai-Model/archive/refs/heads/main.zip)** · [Features](#features-and-voice-commands) · [Classic offline](#classic-offline) · [Android](#jarvis-link-for-android) · [Science Lab](#science-lab) · [Windows test runs](https://github.com/Mahadev2004/Jarvis-Ai-Model/actions/workflows/windows-install.yml)
 
+## Personal assistant
+
+Press **F10 → Local tools** to select an Ollama model, discover Claude integrations and set your document folder. Say “Jarvis, open” followed by an installed app name. Read [Personal setup and voice commands](PERSONAL.md) for Pilot, automations, device pairing, OAuth and the local n8n lessons.
+
 ## Start on Windows
 
 1. Install [64-bit Python](https://www.python.org/downloads/windows/) 3.11, 3.12 or 3.13 with the Python launcher. I recommend 3.11. If you already have one of these versions, skip this step.
@@ -183,7 +187,7 @@ Vision only retains the current renderer, reuses a float buffer, pauses frame dr
 
 ## JARVIS Link for Android
 
-Use the [Android companion review workflow](https://github.com/Mahadev2004/Jarvis-Ai-Model/actions/workflows/android-review.yml) for the latest successful main build. The older tracked APK predates the new features. Version 0.4 adds optional on-device Gemma inference and concurrent front and rear previews on compatible hardware. It includes phone commands, named routines, local touch controls, the Science Lab and optional standalone Gemini sessions. Paired mode needs no phone key. See [Projects and Link](PROJECTS.md) for permissions, usage and limits. Back up phone notes before replacing an older test build. Review signing keys differ and Android may require uninstalling and pairing again.
+Use the [Android companion review workflow](https://github.com/Mahadev2004/Jarvis-Ai-Model/actions/workflows/android-review.yml) for the latest successful main build. The older tracked APK predates the new features. Version 0.5 adds timed phone routines, charging triggers and guided swipe sequences alongside optional on-device Gemma inference and concurrent front and rear previews on compatible hardware. It includes phone commands, named routines, local touch controls, the Science Lab and optional standalone Gemini sessions. Paired mode needs no phone key. See [Projects and Link](PROJECTS.md) for permissions, usage and limits. Back up phone notes before replacing an older test build. Review signing keys differ and Android may require uninstalling and pairing again.
 
 ### Pair once
 
