@@ -262,7 +262,7 @@ public class Home extends Activity {
     protected void onActivityResult(int request,int code,Intent data){
         super.onActivityResult(request,code,data);
         if(code!=RESULT_OK||data==null)return;
-        if(request==7){ai.confirm(data.getData());return;}
+        if(request==7){ClipData clips=data.getClipData(); if(clips==null)ai.confirm(data.getData(),null);else if(clips.getItemCount()==2)ai.confirm(clips.getItemAt(0).getUri(),clips.getItemAt(1).getUri());else line("Phone","Select one or two photos.");return;}
         if(request==2){
             ArrayList<String> words=data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
             if(words!=null&&!words.isEmpty())entry.setText(words.get(0));
