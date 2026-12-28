@@ -79,20 +79,73 @@ public class Home extends Activity {
         refresh();Peer.start(this);
     }
     void pilot(){
-        Intent app=getPackageManager().getLaunchIntentForPackage("com.ultron.phone");
-        if(app==null){line("Pilot","OpenUltron for Android is optional. Install it separately to use its Pilot controls.");return;}
-        startActivity(app);
+        String value=entry.getText().toString().trim();
+        SharedPreferences routines=getSharedPreferences("routines",0);
+        if(value.isEmpty()){
+            ArrayList<String> options=new ArrayList<>(routines.getAll().keySet());
+            Collections.sort(options);
+            int saved=options.size();
+            Collections.addAll(options,"battery then volume 30 then timer 25","clock","wifi","bluetooth","camera","play pause");
+            new AlertDialog.Builder(this).setTitle("Choose a routine to review")
+                .setItems(options.toArray(new String[0]),(d,i)->{
+                    entry.setText(i<saved?routines.getString(options.get(i),""):options.get(i));
+                    pilot();
+                }).show();
+            return;
+        }
+        String[] steps=value.split("(?i) +then +",-1);
+        if(steps.length>8){line("Pilot","Use up to eight steps.");return;}
+        for(int i=0;i<steps.length;i++){
+            String c=steps[i].trim().toLowerCase(Locale.ROOT);
+            boolean inline=c.matches("battery|volume ([0-9]{1,2}|100)%?|play pause|next track|previous track|read note");
+            boolean launch=c.matches("camera|wi-?fi|bluetooth|clock|timer ([1-9]|[1-9][0-9]|1[01][0-9]|120)( minutes?)?|open .+|alarm ([01]?[0-9]|2[0-3]):[0-5][0-9]");
+            if(!inline && !(launch && i==steps.length-1)){
+                line("Pilot","Try battery then volume 30 then open Maps. End with at most one app, camera, clock, WiFi, Bluetooth, alarm 07:30 or timer 5. Media controls include play pause, next track and previous track.");
+                return;
+            }
+        }
+        new AlertDialog.Builder(this).setTitle("Run on this phone?").setMessage(String.join("\n",steps))
+            .setPositiveButton("Run",(d,i)->{
+                for(String step:steps)if(!executeLocal(step.trim()))break;
+            }).setNegativeButton("Cancel",null)
+            .setNeutralButton(routines.contains(value)?"Forget":"Save routine",(d,i)->{
+                if(routines.contains(value))routines.edit().remove(value).apply();
+                else routines.edit().putString(value,value).apply();
+                line("Pilot","Clear the input and tap Pilot for your routines.");
+            }).show();
     }
     void local(){
-        String value=entry.getText().toString().trim();
+        executeLocal(entry.getText().toString().trim());
+    }
+    boolean executeLocal(String value){
         String cmd=value.toLowerCase(Locale.ROOT);
         try {
-            if(cmd.equals("battery")){
+            if(cmd.startsWith("open ")){
+                PackageManager pm=getPackageManager();
+                Intent apps=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+                ArrayList<android.content.pm.ResolveInfo> found=new ArrayList<>();
+                for(android.content.pm.ResolveInfo r:pm.queryIntentActivities(apps,0))
+                    if(r.loadLabel(pm).toString().equalsIgnoreCase(value.substring(5)))found.add(r);
+                if(found.size()!=1){line("Pilot","Use the exact name of one installed launcher app.");return false;}
+                android.content.pm.ActivityInfo a=found.get(0).activityInfo;
+                startActivity(apps.setClassName(a.packageName,a.name));
+            } else if(cmd.matches("alarm ([01]?[0-9]|2[0-3]):[0-5][0-9]")){
+                String[] parts=cmd.substring(6).split(":");
+                startActivity(new Intent(android.provider.AlarmClock.ACTION_SET_ALARM)
+                    .putExtra(android.provider.AlarmClock.EXTRA_HOUR,Integer.parseInt(parts[0]))
+                    .putExtra(android.provider.AlarmClock.EXTRA_MINUTES,Integer.parseInt(parts[1])));
+            } else if(cmd.matches("play pause|next track|previous track")){
+                int key=cmd.equals("play pause")?KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
+                    cmd.equals("next track")?KeyEvent.KEYCODE_MEDIA_NEXT:KeyEvent.KEYCODE_MEDIA_PREVIOUS;
+                android.media.AudioManager am=getSystemService(android.media.AudioManager.class);
+                am.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN,key));
+                am.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP,key));
+            } else if(cmd.equals("battery")){
                 int level=getSystemService(BatteryManager.class).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
                 line("Phone",level>=0 && level<=100?level+"%":"Battery unavailable");
             } else if(cmd.matches("timer [0-9]{1,3}( minutes?)?")){
                 int min=Integer.parseInt(cmd.split(" ")[1]);
-                if(min<1 || min>120){line("Phone","Use 1 to 120 minutes.");return;}
+                if(min<1 || min>120){line("Phone","Use 1 to 120 minutes.");return false;}
                 startActivity(new Intent(android.provider.AlarmClock.ACTION_SET_TIMER)
                     .putExtra(android.provider.AlarmClock.EXTRA_LENGTH,min*60));
             } else if(cmd.equals("wifi") || cmd.equals("wi-fi")){
@@ -105,7 +158,7 @@ public class Home extends Activity {
                 startActivity(new Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS));
             } else if(cmd.matches("volume [0-9]{1,3}%?")){
                 int percent=Integer.parseInt(cmd.substring(7).replace("%",""));
-                if(percent>100){line("Phone","Use a percentage from 0 to 100.");return;}
+                if(percent>100){line("Phone","Use a percentage from 0 to 100.");return false;}
                 android.media.AudioManager am=getSystemService(android.media.AudioManager.class);
                 int music=android.media.AudioManager.STREAM_MUSIC;
                 am.setStreamVolume(music,Math.round(percent*am.getStreamMaxVolume(music)/100f),android.media.AudioManager.FLAG_SHOW_UI);
@@ -118,9 +171,10 @@ public class Home extends Activity {
                 getSharedPreferences("local_notes",0).edit().remove("last").apply();
                 line("Phone","Note removed.");
             } else {
-                line("Phone","Type or dictate battery, timer 5, clock, WiFi, Bluetooth, volume 30, camera, note …, read note or forget note. Local notes replace the previous note. Keep secrets out.");
+                line("Phone","Type or dictate open Maps, alarm 07:30, play pause, battery, timer 5, clock, WiFi, Bluetooth, volume 30, camera, note …, read note or forget note. Local notes replace the previous note. Keep secrets out.");
             }
-        }catch(Exception ex){line("Phone","This device could not complete the requested action.");}
+            return true;
+        }catch(Exception ex){line("Phone","This device could not complete the requested action.");return false;}
     }
     void project(){
         if(Peer.base(this).isEmpty()){line("Projects","Pair with your laptop first.");return;}
