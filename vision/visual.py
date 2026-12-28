@@ -176,7 +176,7 @@ class Core:
         from PyQt6.QtGui import QPolygonF, QRadialGradient
         if self.fixed is not None:
             t,amp=self.fixed,0
-        r=min(w,h)*.304*self.zoom
+        r=max(1,min(w,h)*.304*self.zoom)
         p.save()
         p.translate(QPointF(w*(.5+self.offset[0]),h*(.5+self.offset[1])))
         g=QRadialGradient(0,0,r*1.35)
@@ -186,6 +186,32 @@ class Core:
         p.setBrush(g)
         p.setPen(Qt.PenStyle.NoPen)
         p.drawEllipse(QPointF(),1.35*r,1.35*r)
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        # A double helix projected inside the shells, with orbiting dust.
+        for arm in (0,math.pi):
+            trail=QPolygonF()
+            for i in range(140):
+                f=i/139
+                phase=arm+f*math.tau*3+t*1.35+self.yaw
+                radius=r*(.08+.22*math.sin(math.pi*f)+amp*.045)
+                z=math.cos(phase)*radius
+                scale=1/(1-z/(3*r))
+                x=math.sin(phase)*radius
+                y=r*(f-.5)*.94
+                tilt=.48+self.pitch
+                trail.append(QPointF(scale*(x*math.cos(tilt)-y*math.sin(tilt)),
+                                      scale*(x*math.sin(tilt)+y*math.cos(tilt))))
+            for shade,opacity,width in [(cool,52,6),(light,188,1.3)]:
+                p.setPen(QPen(alpha(shade,opacity),width))
+                p.drawPolyline(trail)
+        p.setPen(Qt.PenStyle.NoPen)
+        for i in range(88):
+            theta=i*2.39996+t*(.04+.009*(i%9))+self.yaw
+            depth=math.sin(theta)
+            distance=r*(1.13+.31*((i*37)%91)/91)
+            size=(1.4+depth)*min(1,r/120)
+            p.setBrush(alpha(light if i%4 else cool,int(116+75*depth)))
+            p.drawEllipse(QPointF(distance*math.cos(theta),distance*depth*math.sin(.18*i+self.pitch)),size,size)
         p.setBrush(Qt.BrushStyle.NoBrush)
         for i in range(120):
             angle=math.tau*i/120

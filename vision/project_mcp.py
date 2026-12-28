@@ -16,9 +16,9 @@ def fingerprint(token):
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def issue(desk,project,name):
+def issue(desk,project,name,role="Contributor"):
     token=secrets.token_urlsafe(32)
-    desk.put(project,'agent/'+name,fingerprint(token))
+    desk.put(project,'agent/'+name,{'digest':fingerprint(token),'role':role})
     return token
 
 
@@ -39,7 +39,10 @@ class Session:
 
     def call(self,name,args):
         d,p=self.desk,self.project
-        if not secrets.compare_digest(d.get(p,'agent/'+self.agent,''),fingerprint(self.token)):
+        grant=d.get(p,'agent/'+self.agent,'')
+        if isinstance(grant,str):grant={'role':'Contributor','digest':grant}
+        rights={'Reader':('search','open_tasks'),'Contributor':('search','open_tasks','propose'),'Tasks only':('open_tasks',)}
+        if name not in rights.get(grant['role'],()) or not secrets.compare_digest(grant['digest'],fingerprint(self.token)):
             raise ValueError('Access revoked or invalid')
         spec=next((t for t in TOOLS if t['name']==name),None)
         if not spec or not isinstance(args,dict) or set(args)!=set(spec['inputSchema']['required']):

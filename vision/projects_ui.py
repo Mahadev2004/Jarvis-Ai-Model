@@ -6,6 +6,8 @@ import time
 import native_workspace as native
 import native_pilot
 import panels
+import compute
+import studio_ui
 import speaker
 from threading import Event
 from PyQt6.QtWidgets import QFileDialog, QInputDialog, QApplication
@@ -31,6 +33,8 @@ class Projects(QDialog):
         self.busy=False
         self.store = hub.Notebook()
         self.desk = native.Desk(self.store)
+        self.studio=compute.Studio(self.desk)
+        self.cloud=compute.Desktop()
         self.setWindowTitle('JARVIS    /    Projects')
         self.resize(850, 640)
         self.apply_theme(stage)
@@ -87,6 +91,7 @@ class Projects(QDialog):
             'Connect local agent','Revoke local agent','Daily local team','Stop daily team','Project daily limit','Set up Voice ID','Record Voice ID','Forget Voice ID',
             'Pilot routine','Save Pilot routine','Load Pilot routine','Repository overview','Python tests',
             'GitHub checks','GitHub PRs','Codex draft','Codex draft + repair','Brief Claude','Brief ChatGPT'])
+        self.operation.addItems(studio_ui.ACTIONS)
         self.perform = button('Run…',self.operate)
         row(QLabel('Actions'),self.operation,self.perform)
         self.source = QComboBox()
@@ -294,6 +299,8 @@ class Projects(QDialog):
         if action=='Unfinished work':
             return self.start(lambda:ops.recover(self.store))
         p=self.name()
+        if action in studio_ui.ACTIONS:
+            return studio_ui.operate(self,p,action)
         if action in ('Connect local agent','Revoke local agent'):
             import project_mcp
             import sys
@@ -311,7 +318,9 @@ class Projects(QDialog):
             if not name.isalnum() or len(name)>32:raise ValueError('Use 1–32 letters or numbers.')
             if not self.approve('Create local MCP access for '+name+'?', 'This client can search all project notes, tasks and business records in '+p+' and propose new notes. Your client may share them with its provider. Replaces any previous grant for this agent. A secret configuration will be displayed once.'):
                 return
-            token=project_mcp.issue(self.desk,p,name)
+            role,ok=QInputDialog.getItem(self,'Permissions','Project role',['Reader','Contributor','Tasks only'],0,False)
+            if not ok:return
+            token=project_mcp.issue(self.desk,p,name,role)
             config={'mcpServers':{name:{'command':sys.executable,'args':['-X','utf8',str(Path(project_mcp.__file__).resolve()),p,name],'env':{'JARVIS_PROJECT_TOKEN':token}}}}
             box=QDialog(self)
             box.setWindowTitle('Private configuration · copy into your local MCP client')
