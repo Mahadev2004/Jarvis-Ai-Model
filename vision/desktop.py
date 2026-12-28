@@ -251,19 +251,21 @@ class Stage(QWidget):
             import tool_center
             ui.safe(lambda:tool_center.dispatch(ui,req))
 
-    def open_personal(self):
+    def open_personal(self,*,background=False):
         if not self.ready_personal():return
         self.personal_allowed=True
         if self.personal is None:
             from personal_ui import Center
             self.personal=Center(self)
         self.personal.safe(self.personal.reload)
+        if background:return
         self.personal.show()
         self.personal.raise_()
         self.personal.activateWindow()
 
     def resume_upgrade(self):
-        if not self.ready_personal() or not self.win.isVisible():return
+        compact=getattr(self.win,'compact',None)
+        if not self.ready_personal() or not (self.win.isVisible() or (compact and compact.isVisible())):return
         if self.personal is not None and self.personal.busy:return
         import tool_center
         self.recovery.stop()

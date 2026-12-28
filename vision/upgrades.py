@@ -71,7 +71,7 @@ def edit(old,reply):
 
 
 LOCK=threading.Lock()
-PROTECTED={'config.py','vision/upgrades.py','vision/personal_ui.py','online/features/self_upgrade.py',
+PROTECTED={'config.py','vision/signin.py','vision/run.py','vision/upgrades.py','vision/personal_ui.py','online/features/self_upgrade.py',
            'online/tools/_mark_upgrade_runtime.py','online/tools/mark_upgrade_review.py'}
 # The review dialog and updater stay outside model-generated changes.
 def valid(name):

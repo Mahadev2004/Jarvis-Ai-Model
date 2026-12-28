@@ -12,6 +12,8 @@ Say “Jarvis, develop a new feature that adds a focus timer to the widget”. J
 
 ## Start on Windows
 
+Run Start-JARVIS.cmd once to enable the [Windows sign-in widget](PERSONAL.md#windows-sign-in-widget) for your account. On subsequent sign-ins the widget resumes unfinished upgrades after unlock. Use F8 → Windows → Start as widget at sign-in to opt out. Live voice uses your existing microphone settings and can send audio to Gemini.
+
 1. Install [64-bit Python](https://www.python.org/downloads/windows/) 3.11, 3.12 or 3.13 with the Python launcher. I recommend 3.11. If you already have one of these versions, skip this step.
 2. Extract the entire ZIP to a short folder such as `C:\JARVIS`. Open the folder containing **Start-JARVIS.cmd** and double-click it. Keep the window open while it downloads and checks the Live runtime. You can use the same launcher every day.
 3. Select Gemini, paste your [AI Studio key](https://aistudio.google.com/apikey) from an unbilled project into the setup window, then select your microphone and speakers. Free access depends on model availability and quota.

@@ -4,6 +4,16 @@ import sys
 import os
 
 if __name__ == "__main__":
+    import signin
+    widget='--widget' in sys.argv
+    if widget:
+        sys.argv.remove('--widget')
+        for stream in ('stdout','stderr'):
+            if getattr(sys,stream) is None:setattr(sys,stream,open(os.devnull,'w',encoding='utf8'))
+        for key in ('OPENBLAS_NUM_THREADS','MKL_NUM_THREADS','VECLIB_MAXIMUM_THREADS','OMP_NUM_THREADS'):
+            os.environ.setdefault(key,'1')
+    if os.name=='nt':
+        instance,restore_marker=signin.single_instance(widget)
     sys.path.insert(0, str(Path.cwd()))
     import main
     import speaker
@@ -12,7 +22,7 @@ if __name__ == "__main__":
         voice_filter.install(main)
     import ui
     from workspace import build_window
-    ui.MainWindow=build_window(ui.MainWindow)
+    ui.MainWindow=build_window(ui.MainWindow,widget)
     from sakha import app_aliases
 
     # The loader reuses imported action modules. Keep its OS checks, approval
@@ -27,6 +37,11 @@ if __name__ == "__main__":
         def __init__(self,*args,**kwargs):
             super().__init__(*args,**kwargs)
             self.vision=self._win.stage
+            if os.name=='nt':
+                signin.watch(self._win,restore_marker)
+                if not widget:
+                    from PyQt6.QtCore import QTimer
+                    QTimer.singleShot(0,lambda:signin.register(self.vision))
             import tool_center
             tool_center.install(main,self.vision)
             try:

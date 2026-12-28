@@ -4,6 +4,8 @@ from PyQt6.QtCore import Qt, QRectF
 from PyQt6.QtGui import QPainter, QPainterPath
 from PyQt6.QtWidgets import QSlider, QScrollArea, QWidget
 import glass
+import os
+import subprocess
 
 
 class SettingsSheet(QFrame):
@@ -95,6 +97,19 @@ class SettingsSheet(QFrame):
         item("Voice and preferences",w._open_customize)
         item("AI providers",w._open_providers)
         item("Toggle wake word",w._toggle_wake_word)
+        if os.name=='nt':
+            from PyQt6.QtWidgets import QCheckBox,QMessageBox
+            import signin
+            category("WINDOWS")
+            self.login=QCheckBox("Start as widget at sign-in")
+            self.login.setChecked(signin.enabled())
+            def change(checked):
+                try:signin.set_enabled(stage,checked)
+                except (OSError,subprocess.SubprocessError):
+                    self.login.setChecked(signin.enabled())
+                    QMessageBox.warning(self,'JARVIS','Unable to change the Windows Startup shortcut.')
+            self.login.clicked.connect(change)
+            layout.addWidget(self.login)
         category("ASSISTANT")
         item("Pair phone",w._open_remote)
         item("Memory",w._open_memory_panel)
@@ -144,6 +159,9 @@ class SettingsSheet(QFrame):
         self.refresh()
 
     def refresh(self):
+        if os.name=='nt':
+            import signin
+            self.login.setChecked(signin.enabled())
         for key,button in self.tints.items():
             button.setChecked(key==self.stage.tint)
         for key,button in self.options.items():

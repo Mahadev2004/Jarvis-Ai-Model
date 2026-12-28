@@ -26,6 +26,8 @@ class Center(QDialog):
         super().__init__(stage)
         self.stage=stage
         self.busy=False
+        self.saved_review=None
+        self.recovering=False
         self.stop=threading.Event()
         self.jobs=personal.Jobs(project_hub.Notebook())
         self.peer=personal_link.Link(stage.incoming.emit,lambda:stage.personal_allowed)
@@ -203,6 +205,8 @@ class Center(QDialog):
         threading.Thread(target=work,daemon=True).start()
 
     def complete(self,text):
+        self.saved_review=None
+        self.recovering=False
         self.busy=False
         self.safe(self.reload)
         self.output.setPlainText(text)
@@ -228,7 +232,20 @@ class Center(QDialog):
             if self.stop.is_set():return None
         return item.get('choice')
 
+    def show_saved_review(self):
+        item=self.saved_review
+        if not item or not self.stage.win.isVisible() or not self.stage.ready_personal():return
+        self.saved_review=None
+        if self.stop.is_set():return
+        self.stage.open_personal()
+        self.review(item)
+
     def review(self,item):
+        if (self.recovering
+                and not self.stage.win.isVisible() and not self.stop.is_set()):
+            self.saved_review=item
+            self.stage.phone_notice('Upgrade ready for review. Open JARVIS to inspect the changes.')
+            return
         try:
             if self.stop.is_set() or not self.stage.personal_allowed:return
             if 'options' in item:

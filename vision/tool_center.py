@@ -104,10 +104,11 @@ def setup(ui,page,row,btn):
 def recover(stage):
     import upgrades,project_hub
     if upgrades.LOCK.locked() or not upgrades.checkpoint(project_hub.Notebook()):return
-    stage.open_personal()
+    stage.open_personal(background=not stage.win.isVisible())
     ui=stage.personal
     ui.tabs.setCurrentIndex(5)
     ui.speak_next=False
+    ui.recovering=True
     ui.begin(lambda:upgrades.handle('resume_upgrade','',tools.Desk(ui.jobs.db),
         ui.ask,ui.progress.emit,ui.stop))
 

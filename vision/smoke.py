@@ -108,7 +108,12 @@ def check():
         with patch.object(type(win),"_check_config",return_value=True):
             reopened=type(win)("face.png")
         assert reopened.stage.tint=="Ocean" and reopened.stage.opacity==142
+        reopened._widget_first=True
         reopened.show()
+        QTest.qWait(350)
+        assert reopened.isHidden() and reopened.compact.isVisible()
+        assert not reopened.compact.windowFlags() & Qt.WindowType.WindowStaysOnTopHint
+        reopened.compact.restore(False)
         QTest.qWait(2200)
         assert reopened._overlay is None and reopened.stage.mode=="face"
         assert reopened.stage.isVisible() and reopened.engine_widgets.isHidden()

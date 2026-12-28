@@ -160,7 +160,10 @@ class Compact(QWidget):
         label = 'Unmute' if self.win._muted else 'Mute'
         self.mic.setToolTip(label)
         self.mic.setAccessibleName(label)
+        panel=self.win.stage.personal
         self.status = ('Open to continue' if not allowed else
+                       'Review ready' if panel and panel.saved_review else
+                       'Resuming' if panel and panel.recovering else
                        'Review request' if self.win._confirm_overlay is not None else
                        'Mic off' if self.win._muted else
                        'Speaking' if self.win.hud.speaking else

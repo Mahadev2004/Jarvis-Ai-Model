@@ -19,13 +19,21 @@ Known commands use their dedicated tools. Workflows are generated as inactive n8
 5. After merging without further edits, wait for Windows CI on main. Say “install Jarvis upgrade”. JARVIS verifies the PR head, all reviewed files on main and local originals before requesting approval. Installation stages files and backs up originals under JARVIS-backup-* in the project folder. Quit and restart after installation.
 6. An installation error triggers rollback of files already applied. A power failure or conflicting edit may require manual recovery. Quit JARVIS and open the backup manifest.json. Restore each “replaced” file to its original relative path and remove only unchanged files marked “created” by that upgrade. Never paste the staged directory into the project.
 
+## Windows sign-in widget
+
+Launch Start-JARVIS.cmd once after copying the update. A normal Windows Vision launch registers a JARVIS Widget shortcut in the current user's Startup folder. No administrator access is needed. The shortcut launches the installed Vision environment with pythonw.exe at Windows sign-in, using the existing profile. It starts only after you sign in. Keep the project in place. If you move it, open the launcher from the new folder to refresh the shortcut.
+
+F8 → Windows → Start as widget at sign-in controls the shortcut. You can also disable JARVIS Widget in Windows Startup apps. If you disabled the shortcut there, re-enable it in Windows first. Uncheck the F8 option before removing JARVIS. Quit JARVIS ends this session. X keeps the widget running. Opening the launcher a second time brings back the existing window.
+
+The widget uses the existing microphone and voice settings. Live mode can send speech to Gemini. Setup and lock screens still require your attention. The widget shows “Resuming” during automatic recovery and “Review ready” for a pending publication decision. Open the main window to review the proposed changes.
+
 ## Automatic upgrade recovery
 
 JARVIS saves the request, plan, generated files and phase progress in the local projects.sqlite3 database. It commits each generated file and records every completed phase. Drafts are stored locally in plaintext. Avoid including credentials in requests. Keep the project at the same path and use the same computer profile.
 
-On the next launch, Vision checks for unfinished work once the main window is visible, ready and unlocked. Classic checks before accepting commands. No repeat voice command is needed. JARVIS rechecks main and the local originals, restores completed files, and resumes generation at the next missing file. An interrupted model response is regenerated. If planning was interrupted before a full plan was saved, planning restarts. Temporary connectivity or capacity failures get automatic retries. You still need to start JARVIS after reboot unless you have already set it to launch at sign-in.
+On the next launch, Vision checks for unfinished work once the widget or main window is ready and unlocked. Classic checks before accepting commands. No repeat voice command is needed. JARVIS rechecks main and the local originals, restores completed files, and resumes generation at the next missing file. An interrupted model response is regenerated. If planning was interrupted before a full plan was saved, planning restarts. Temporary connectivity or capacity failures get automatic retries. Windows Vision can start directly in the widget as described above.
 
-Closing to the widget or locking pauses generation at a checkpoint. Return to the unlocked main window to resume. Use F10 Stop to discard generation at the next checkpoint. Declining final publication also clears the draft. If the source changed, reconcile the conflict or request a new upgrade and confirm replacing the saved draft.
+Locking suspends generation at a checkpoint. Unlock to resume. Closing to the widget can briefly pause work while JARVIS switches to background recovery. Use F10 Stop to discard generation at the next checkpoint. Declining final publication also clears the draft. If the source changed, reconcile the conflict or request a new upgrade and confirm replacing the saved draft.
 
 Recovery does not grant permission to publish or install. Review is requested again if necessary. If GitHub may have accepted a write, JARVIS checks for the existing pull request and never automatically repeats branch creation. If the branch exists without a PR, review it on GitHub. For power loss during installation, use the backup instructions above.
 

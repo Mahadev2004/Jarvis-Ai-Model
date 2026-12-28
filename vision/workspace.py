@@ -80,10 +80,11 @@ class Connection(QFrame):
         self.deleteLater()
 
 
-def build_window(base):
+def build_window(base,start_widget=False):
     class JarvisWindow(base):
         def __init__(self,*args,**kwargs):
             self.compact=None
+            self._widget_first=start_widget
             self._quitting=False
             self.stage=None
             super().__init__(*args,**kwargs)
@@ -107,6 +108,15 @@ def build_window(base):
             if not self._ready:
                 self._show_setup()
 
+        def show(self):
+            if self._widget_first and self.stage is not None:
+                self._widget_first=False
+                if self._ready and self._overlay is None:
+                    self.compact=Compact(self)
+                    self.compact.present()
+                    return
+            super().show()
+
         def closeEvent(self, event):
             if self._quitting or self.stage is None or QApplication.instance().isSavingSession():
                 super().closeEvent(event)
@@ -129,6 +139,9 @@ def build_window(base):
             super().showEvent(event)
             if self.compact is not None:
                 self.compact.hide()
+            if self.stage and self.stage.personal:
+                from PyQt6.QtCore import QTimer
+                QTimer.singleShot(0,self.stage.personal.show_saved_review)
 
         def quit_jarvis(self):
             self._quitting = True
