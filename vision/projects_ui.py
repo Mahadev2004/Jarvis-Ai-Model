@@ -318,8 +318,10 @@ class Projects(QDialog):
             if not name.isalnum() or len(name)>32:raise ValueError('Use 1–32 letters or numbers.')
             if not self.approve('Create local MCP access for '+name+'?', 'This client can search all project notes, tasks and business records in '+p+' and propose new notes. Your client may share them with its provider. Replaces any previous grant for this agent. A secret configuration will be displayed once.'):
                 return
-            role,ok=QInputDialog.getItem(self,'Permissions','Project role',['Reader','Contributor','Tasks only'],0,False)
+            role,ok=QInputDialog.getItem(self,'Permissions','Project role',['Reader','Contributor','Tasks only','Worker'],0,False)
             if not ok:return
+            if role=='Worker' and not self.approve('Enable an assignment-only worker?', 'This worker can claim only assigned tasks and submit results for review. It cannot browse project records.'):
+                return
             token=project_mcp.issue(self.desk,p,name,role)
             config={'mcpServers':{name:{'command':sys.executable,'args':['-X','utf8',str(Path(project_mcp.__file__).resolve()),p,name],'env':{'JARVIS_PROJECT_TOKEN':token}}}}
             box=QDialog(self)

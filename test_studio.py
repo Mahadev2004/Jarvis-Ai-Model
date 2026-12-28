@@ -64,3 +64,36 @@ class StudioTest(TestCase):
         self.assertEqual(host.execute('print("ok")')['stdout'],'ok')
         host.stop()
         self.assertIsNone(host.sandbox)
+
+    def test_worker(self):
+        self.d.db.add('p','private material')
+        self.d.db.add('p','approved task','Task')
+        token=m.issue(self.d,'p','bot','Worker')
+        client=m.Session(self.d,'p','bot',token)
+        with self.assertRaises(ValueError):client.call('search',{'query':'private'})
+        m.assign(self.d,self.d.db.entries('p')[0],'bot')
+        task=client.call('claim',{})
+        self.assertEqual(task['task'],'approved task')
+        self.assertEqual(client.call('claim',{}),{'status':'idle'})
+        result={'lease':task['lease'],'text':'answer'}
+        client.call('submit',result)
+        with self.assertRaises(ValueError):client.call('submit',result)
+        self.assertEqual(self.d.history('p')[0]['state'],'Review')
+
+    def test_cloud_render(self):
+        import shlex,sys,subprocess
+        host=compute.Desktop()
+        host.sandbox=Mock()
+        rendered=[]
+        def run(cmd,timeout):
+            args=shlex.split(cmd)
+            args[0]=sys.executable
+            args[-1]=str(self.d.db.path.parent/'remote.pdf')
+            subprocess.run(args,check=True,timeout=timeout)
+            rendered.append(Path(args[-1]).read_bytes())
+        host.sandbox.commands.run.side_effect=run
+        host.sandbox.files.read.side_effect=lambda *a,**kw:rendered[0]
+        self.s.enqueue('sample','A quoted "line"')
+        row=self.d.q('SELECT * FROM renders')[0]
+        self.assertEqual(compute.render_cloud(self.s,host,'sample',row)['state'],'Done')
+        with self.assertRaises(ValueError):compute.render_cloud(self.s,host,'sample',row)

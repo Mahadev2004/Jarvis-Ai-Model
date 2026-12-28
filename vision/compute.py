@@ -1,14 +1,10 @@
 """Project compute queue, cost ledger and expiring hosted desktops."""
 import os
-import json
-import sqlite3
 import sys
 import subprocess
 import uuid
-import threading
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import closing
 from datetime import datetime,timezone
 from decimal import Decimal
 
@@ -124,3 +120,47 @@ class Desktop:
             try:self.sandbox.kill()
             finally:self.sandbox=None;self.url=None
         return 'Session closed.'
+
+
+def render_cloud(studio,desktop,p,row):
+    """Export the exact reviewed job in a hosted Python interpreter."""
+    if not desktop.sandbox:raise ValueError('Start a cloud desktop first.')
+    key=row['id']
+    if not studio.q("UPDATE renders SET state='Rendering',updated=? WHERE project=? AND id=? AND body=? AND state='Queued'",
+                    (stamp(),p,key,row['body'])):
+        raise ValueError('The queued entry has changed.')
+    try:
+        import shlex
+        remote='/tmp/'+uuid.uuid4().hex+'.pdf'
+        source="""import textwrap,sys,base64
+from pathlib import Path
+title,body,target=sys.argv[1:]
+body=base64.b64decode(body).decode()
+from PIL import Image,ImageDraw,ImageFont
+try:font=ImageFont.truetype('DejaVuSans.ttf',28)
+except OSError:font=ImageFont.load_default(size=28)
+lines=[s for line in body.splitlines() for s in (textwrap.wrap(line,55) or [''])]
+assert 0<len(lines)<=300
+pages=[]
+for i in range(0,len(lines),25):
+    page=Image.new('RGB',(1350,1750),'#14152b')
+    draw=ImageDraw.Draw(page)
+    draw.text((78,90),title[:50],font=font,fill='#8fddff')
+    for j,line in enumerate(lines[i:i+25]):
+        draw.text((78,225+j*55),line,font=font,fill='#eeeeff')
+    pages.append(page)
+pages[0].save(target,save_all=True,append_images=pages[1:])
+"""
+        import base64
+        args=['python3','-c',source,p,base64.b64encode(row['body'].encode()).decode(),remote]
+        desktop.sandbox.commands.run(shlex.join(args),timeout=85)
+        pdf=desktop.sandbox.files.read(remote,format='bytes')
+        if not pdf.startswith(b'%PDF-') or len(pdf)>30000000:raise ValueError('Unexpected remote output.')
+        studio.folder.mkdir(parents=True,exist_ok=True)
+        dest=studio.folder/(key+'.pdf')
+        dest.write_bytes(pdf)
+        status,message='Done',str(dest)
+    except Exception as exc:
+        status,message='Failed',type(exc).__name__+' · Check remote Python, Pillow and fonts.'
+    studio.q('UPDATE renders SET state=?,updated=?,output=? WHERE id=?',(status,stamp(),message,key))
+    return {'state':status,'result':message}

@@ -8,9 +8,9 @@ from PyQt6.QtGui import QDesktopServices,QPixmap
 from PyQt6.QtCore import Qt,QUrl
 import connections as api
 
-ACTIONS=['Queue PDF','Render queue','Render history','Open renders','Usage and costs','Set model pricing',
+ACTIONS=['Assign to worker','Worker queue','Cancel assignment','Queue PDF','Render queue','Render history','Open renders','Usage and costs','Set model pricing',
          'Connector catalogue','Inspect connector','Run connector','Start cloud desktop','View cloud desktop',
-         'Cloud Python job','Stop cloud desktop','Telegram inbox','Telegram text reply','Telegram voice file',
+         'Cloud Python job','Cloud PDF','Stop cloud desktop','Telegram inbox','Telegram text reply','Telegram voice file',
          'Telegram record reply','Screen to Pilot','Review capture','Use last Pilot plan']
 
 
@@ -18,7 +18,29 @@ def operate(ui,p,action):
     studio=ui.studio
     cloud=ui.cloud
     editor=ui.editor.toPlainText().strip()
-    if action=='Queue PDF':
+    if action in ('Assign to worker','Worker queue','Cancel assignment'):
+        import project_mcp as m
+        m.queue(ui.desk)
+        if action=='Assign to worker':
+            agents=[r['name'][6:] for r in ui.store.query("SELECT name FROM prefs WHERE project=? AND name LIKE 'agent/%'",(p,)) if 'Worker' in str(ui.desk.get(p,r['name']))]
+            if not agents:raise ValueError('Connect a local agent with Worker permissions first.')
+            row=ui.selected()
+            name,ok=QInputDialog.getItem(ui,'Handoff','Worker',agents,0,False)
+            if ok and ui.approve('Allow '+name+' to retrieve this task?',row['body']):
+                m.assign(ui.desk,row,name)
+                ui.state.setText('Waiting for the worker to claim its task.')
+            return
+        rows=ui.store.query('SELECT a.*,substr(r.body,1,80) AS title FROM assignments a JOIN records r ON r.id=a.ticket WHERE a.project=?',(p,))
+        if action=='Worker queue':
+            for r in rows:r.pop('lease')
+            return ui.start(lambda:rows)
+        if not rows:raise ValueError('No assignments.')
+        labels=[r['agent']+' · '+r['title']+' · '+r['ticket'][:8] for r in rows]
+        name,ok=QInputDialog.getItem(ui,'Cancel handoff','Assignment',labels,0,False)
+        if ok:
+            r=rows[labels.index(name)]
+            ui.store.query('DELETE FROM assignments WHERE project=? AND agent=? AND ticket=?',(p,r['agent'],r['ticket']))
+    elif action=='Queue PDF':
         studio.enqueue(p,ui.selected()['body'])
         ui.state.setText('Queued. Choose Render queue to produce the PDF.')
     elif action=='Render queue':
@@ -66,6 +88,17 @@ def operate(ui,p,action):
         if not cloud.url:raise ValueError('Start a cloud desktop first.')
         if ui.approve('Open the temporary stream in your browser?', 'Keep the stream URL private.'):
             QDesktopServices.openUrl(QUrl(cloud.url))
+    elif action=='Cloud PDF':
+        from compute import render_cloud
+        if not cloud.sandbox:raise ValueError('Start a cloud desktop first.')
+        rows=ui.store.query("SELECT * FROM renders WHERE project=? AND state='Queued' ORDER BY rowid LIMIT 20",(p,))
+        if not rows:raise ValueError('Queue a PDF first.')
+        titles=[r['id'][:8]+' · '+r['body'][:65] for r in rows]
+        name,ok=QInputDialog.getItem(ui,'Hosted render','Queued job',titles,0,False)
+        if not ok:return
+        row=rows[titles.index(name)]
+        if ui.approve('Send this project name and record to the E2B desktop to render?',p+'\n'+row['body']):
+            ui.start(lambda:render_cloud(studio,cloud,p,row))
     elif action=='Cloud Python job':
         if not editor:raise ValueError('Write Python code in the editor first.')
         if ui.approve('Send and run this code on the hosted desktop?',editor):
