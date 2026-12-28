@@ -123,6 +123,7 @@ class Compact(QWidget):
         self.place(screen or self.win.screen() or QApplication.primaryScreen())
         self.sync()
         self.showNormal()
+        self.raise_()  # Reveal once on collapse, without pinning above other apps.
         self.timer.start(125)
 
     def hideEvent(self, event):

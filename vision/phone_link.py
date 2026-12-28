@@ -21,6 +21,7 @@ class Link:
         self.locked,self.notify=locked,notify
         self.lock=threading.RLock()
         self.credential=self.file.read_text().strip() if self.file.exists() else ""
+        self.inbox=None
         self.pending=None
         self.last=0
         self.battery=-1
@@ -119,6 +120,22 @@ class Link:
                           "replies":[{"id":i,"text":s} for i,t,s in self.replies if i>after and now-t<120] if body.get("visible") is True else []}
                     self.tasks.clear()
                     return data
+                if op=="inbox":
+                    if self.inbox is None:
+                        if __package__:
+                            from .project_hub import Notebook
+                        else:
+                            from project_hub import Notebook
+                        self.inbox=Notebook()
+                    kind=body.get("kind")
+                    if kind!="counts":
+                        value=body.get("text")
+                        if kind not in ("Note","Task") or not isinstance(value,str) or not 1<=len(value.strip())<=1200:
+                            raise HTTPException(400)
+                        self.inbox.add("Phone inbox",value,kind)
+                        self.notify("Phone inbox · "+kind+" received")
+                    totals=self.inbox.query("SELECT count(*) AS total, sum(state='Open') AS pending FROM records WHERE project='Phone inbox'")[0]
+                    return {"summary":f"Phone inbox · {totals['total']} entries · {totals['pending'] or 0} open tasks"}
                 if op=="command":
                     text=body.get("text")
                     if not isinstance(text,str) or not 0<len(text.strip())<=1200:raise HTTPException(400)

@@ -54,6 +54,16 @@ class PairingTests(unittest.TestCase):
         self.link.request(dict(action='timer',minutes=8))
         self.assertEqual(self.post("poll",{},self.auth).json()["tasks"],[dict(action="timer",minutes=8)])
         self.assertFalse(self.post("poll",{},self.auth).json()["tasks"])
+    def test_inbox(self):
+        from vision.project_hub import Notebook
+        self.link.inbox=Notebook(Path(self.tmp.name)/'projects.sqlite3')
+        self.assertEqual(self.post('inbox',{'kind':'counts'}).status_code,401)
+        self.assertIn('1 open',self.post('inbox',{'kind':'Task','text':'Review change'},self.auth).json()['summary'])
+        self.assertTrue(self.server._command_queue.empty())
+        self.assertEqual(self.post('inbox',{'kind':'Run','text':'no'},self.auth).status_code,400)
+        self.locked=True
+        self.assertEqual(self.post('inbox',{'kind':'counts'},self.auth).status_code,423)
+
     def test_https(self):
         client=TestClient(self.client.app)
         self.assertEqual(client.post('/api/companion/poll',json={},headers=self.auth).status_code,403)

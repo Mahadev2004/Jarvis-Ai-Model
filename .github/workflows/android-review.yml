@@ -1,0 +1,28 @@
+name: Android companion review
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, integration/assistant-workspace]
+    paths: ['companion/**', '.github/workflows/android-review.yml']
+permissions:
+  contents: read
+jobs:
+  companion:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
+          bash companion/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: JARVIS-Link-review
+          path: companion/JARVIS-Link.apk
+          if-no-files-found: error

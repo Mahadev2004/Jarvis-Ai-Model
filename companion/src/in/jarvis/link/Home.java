@@ -72,7 +72,71 @@ public class Home extends Activity {
         bottom.addView(button("Lab",v->startActivity(new Intent(this,Lab.class))));
         bottom.addView(new Space(this),new LinearLayout.LayoutParams(0,1,1));
         send=button("Send to laptop",v->command());send.setBackground(surface(0xff5443b0));bottom.addView(send);
+        LinearLayout tools=row(root);
+        tools.addView(button("On phone",v->local()));
+        tools.addView(button("Projects",v->project()));
+        tools.addView(button("Pilot",v->pilot()));
         refresh();Peer.start(this);
+    }
+    void pilot(){
+        Intent app=getPackageManager().getLaunchIntentForPackage("com.ultron.phone");
+        if(app==null){line("Pilot","OpenUltron for Android is optional. Install it separately to use its Pilot controls.");return;}
+        startActivity(app);
+    }
+    void local(){
+        String value=entry.getText().toString().trim();
+        String cmd=value.toLowerCase(Locale.ROOT);
+        try {
+            if(cmd.equals("battery")){
+                int level=getSystemService(BatteryManager.class).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
+                line("Phone",level>=0 && level<=100?level+"%":"Battery unavailable");
+            } else if(cmd.matches("timer [0-9]{1,3}( minutes?)?")){
+                int min=Integer.parseInt(cmd.split(" ")[1]);
+                if(min<1 || min>120){line("Phone","Use 1 to 120 minutes.");return;}
+                startActivity(new Intent(android.provider.AlarmClock.ACTION_SET_TIMER)
+                    .putExtra(android.provider.AlarmClock.EXTRA_LENGTH,min*60));
+            } else if(cmd.equals("wifi") || cmd.equals("wi-fi")){
+                startActivity(new Intent(Settings.ACTION_WIFI_SETTINGS));
+            } else if(cmd.equals("bluetooth")){
+                startActivity(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS));
+            } else if(cmd.equals("camera")){
+                startActivity(new Intent(android.provider.MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA));
+            } else if(cmd.equals("clock")){
+                startActivity(new Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS));
+            } else if(cmd.matches("volume [0-9]{1,3}%?")){
+                int percent=Integer.parseInt(cmd.substring(7).replace("%",""));
+                if(percent>100){line("Phone","Use a percentage from 0 to 100.");return;}
+                android.media.AudioManager am=getSystemService(android.media.AudioManager.class);
+                int music=android.media.AudioManager.STREAM_MUSIC;
+                am.setStreamVolume(music,Math.round(percent*am.getStreamMaxVolume(music)/100f),android.media.AudioManager.FLAG_SHOW_UI);
+            } else if(cmd.startsWith("note ") && value.length()<=1200){
+                getSharedPreferences("local_notes",0).edit().putString("last",value.substring(5)).apply();
+                line("Phone","Saved one local note. Use 'read note' or 'forget note'.");
+            } else if(cmd.equals("read note")){
+                line("Phone",getSharedPreferences("local_notes",0).getString("last","No local note."));
+            } else if(cmd.equals("forget note")){
+                getSharedPreferences("local_notes",0).edit().remove("last").apply();
+                line("Phone","Note removed.");
+            } else {
+                line("Phone","Type or dictate battery, timer 5, clock, WiFi, Bluetooth, volume 30, camera, note …, read note or forget note. Local notes replace the previous note. Keep secrets out.");
+            }
+        }catch(Exception ex){line("Phone","This device could not complete the requested action.");}
+    }
+    void project(){
+        if(Peer.base(this).isEmpty()){line("Projects","Pair with your laptop first.");return;}
+        String value=entry.getText().toString().trim();
+        String[] actions={"Check task counts","Save as desktop note","Add desktop task"};
+        new AlertDialog.Builder(this).setTitle("JARVIS · Phone inbox").setItems(actions,(d,index)->{
+            if(index!=0 && (value.isEmpty()||value.length()>1200)){line("Projects","Enter 1–1200 characters.");return;}
+            Peer.io.execute(()->{
+                try {
+                    JSONObject body=new JSONObject().put("kind",new String[]{"counts","Note","Task"}[index]);
+                    if(index!=0)body.put("text",value);
+                    String msg=Peer.call(this,"inbox",body).getString("summary");
+                    runOnUiThread(()->line("Projects",msg));
+                }catch(Exception ex){runOnUiThread(()->line("Projects","Check your laptop inbox before retrying."));}
+            });
+        }).show();
     }
     public void onResume(){
         super.onResume();Peer.home=this;Peer.io.execute(()->Peer.poll(getApplicationContext()));
