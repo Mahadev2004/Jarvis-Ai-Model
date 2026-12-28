@@ -11,13 +11,13 @@ def env(name):
     return value
 
 
-def catalog(slug='',arguments=None,cursor=None):
+def catalog(slug='',arguments=None,cursor=None,account=None):
     base='https://backend.composio.dev/api/v3/tools'
     headers={'x-api-key':env('COMPOSIO_API_KEY')}
     if slug and not re.fullmatch('[A-Z0-9_]{1,180}',slug):raise ValueError('Choose a tool slug from the catalogue.')
     if arguments is not None:
         if not slug or not isinstance(arguments,dict):raise ValueError('Provide a tool and JSON object.')
-        data={'user_id':env('COMPOSIO_USER_ID'),'connected_account_id':env('COMPOSIO_ACCOUNT_ID'),
+        data={'user_id':env('COMPOSIO_USER_ID'),'connected_account_id':account or env('COMPOSIO_ACCOUNT_ID'),
               'version':os.getenv('COMPOSIO_VERSION','latest'),'arguments':arguments}
         response=httpx.post(base+'/execute/'+slug,json=data,headers=headers,timeout=60)
     else:

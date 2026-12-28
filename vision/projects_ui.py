@@ -83,7 +83,7 @@ class Projects(QDialog):
         self.agent.setPlaceholderText('Optional team, e.g. @Planner @Reviewer')
         self.dispatch = button('Run selected entry…', self.review)
         row(self.target, self.agent, self.dispatch)
-        row(button('Business',lambda:panels.modules(self)),button('Map',lambda:panels.graph(self)),
+        row(button('Personal',self.stage.open_personal),button('Business',lambda:panels.modules(self)),button('Map',lambda:panels.graph(self)),
             button('Team',lambda:panels.graph(self,True)),button('Review inbox',self.inbox),
             button('Import',self.ingest),button('Console',lambda:panels.terminal(self)))
         self.operation = QComboBox()

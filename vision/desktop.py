@@ -110,6 +110,14 @@ class Stage(QWidget):
         self.shortcut = QShortcut(QKeySequence("F8"),win)
         self.shortcut.activated.connect(self.settings_menu)
         self.grabGesture(Qt.GestureType.PinchGesture)
+        self.personal=None
+        self.personal_allowed=False
+        self.watch_worker=None
+        self.personal_key=QShortcut(QKeySequence("F10"),win)
+        self.personal_key.activated.connect(self.open_personal)
+        self.monitor=QTimer(self)
+        self.monitor.timeout.connect(self.poll_personal)
+        self.monitor.start(60000)
         self.projects = None
         self.daily_worker = None
         self.reminders = QTimer(self)
@@ -222,6 +230,36 @@ class Stage(QWidget):
             except (sqlite3.Error,OSError):
                 self.notice("Reminder storage unavailable")
 
+    def ready_personal(self):
+        return self.win._ready and self.win._lock_screen.isHidden() and self.win._overlay is None
+
+    def open_personal(self):
+        if not self.ready_personal():return
+        self.personal_allowed=True
+        if self.personal is None:
+            from personal_ui import Center
+            self.personal=Center(self)
+        self.personal.safe(self.personal.reload)
+        self.personal.show()
+        self.personal.raise_()
+        self.personal.activateWindow()
+
+    def poll_personal(self):
+        self.personal_allowed=self.ready_personal()
+        if not self.personal_allowed or self.watch_worker and self.watch_worker.is_alive():return
+        from threading import Thread
+        import os
+        db=Path(os.getenv('LOCALAPPDATA') or Path.home())/'JarvisAbhay'/'projects.sqlite3'
+        if not db.exists():return
+        def poll():
+            import personal,project_hub
+            try:
+                jobs=personal.Jobs(project_hub.Notebook(db))
+                jobs.tick(personal.event,self.incoming.emit)
+            except Exception:self.incoming.emit('Check F10 automation settings')
+        self.watch_worker=Thread(target=poll,daemon=True)
+        self.watch_worker.start()
+
     def open_projects(self):
         if not self.win._ready or not self.win._lock_screen.isHidden() or self.win._overlay is not None:
             return
@@ -252,6 +290,11 @@ class Stage(QWidget):
         self.settings_popup.raise_()
 
     def tick(self):
+        if self.personal is not None:
+            self.personal_allowed=self.ready_personal()
+            if not self.personal_allowed:
+                self.personal.stop.set()
+                self.personal.hide()
         if self.projects is not None and self.projects.isVisible() and (
                 not self.win._lock_screen.isHidden() or self.win._overlay is not None):
             self.projects.hide()
@@ -295,7 +338,16 @@ class Stage(QWidget):
                     "stop hand gestures","turn off hand gestures","stop desktop gestures","turn off camera","close camera"):
                 self.air.stop()
                 return
-            if command.removeprefix("jarvis, ").removeprefix("jarvis ")=="stop pilot":
+            spoken=command.removeprefix("jarvis, ").removeprefix("jarvis ")
+            if spoken in ("open personal","open automations","open connected accounts","open continuous pilot"):
+                if not self.ready_personal():return
+                widget=getattr(self.win,"compact",None)
+                if widget and widget.isVisible():widget.restore()
+                self.open_personal()
+                self.personal.tabs.setCurrentIndex({"open continuous pilot":1,"open automations":2,"open connected accounts":3}.get(spoken,0))
+                return
+            if spoken=="stop pilot":
+                if self.personal:self.personal.stop.set()
                 if self.projects:
                     self.projects.stop.set()
                 return

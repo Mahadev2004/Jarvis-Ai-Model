@@ -115,6 +115,14 @@ def check():
         reopened._content_sig.emit("BACKGROUND TASK","Finished")
         QTest.qWait(400)
         assert reopened.stage.isVisible() and reopened.engine_widgets.isHidden()
+        reopened.stage.log("You: Jarvis, open personal.")
+        center=reopened.stage.personal
+        assert center.isVisible()
+        center.editor.setPlainText("Personal queue smoke")
+        center.enqueue()
+        assert center.selected()['state']=='Queued'
+        center.cancel_job()
+        center.hide()
         reopened.stage.log("You: Jarvis, open pilot.")
         projects=reopened.stage.projects
         assert projects.isVisible() and projects.operation.currentText()=="Pilot routine"

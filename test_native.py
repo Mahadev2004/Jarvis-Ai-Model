@@ -79,7 +79,10 @@ class Native(unittest.TestCase):
     def test_android_independent(self):
         home=Path('companion/src/in/jarvis/link/Home.java').read_text(encoding='utf8')
         self.assertNotIn('com.ultron.phone',home)
-        self.assertIn('executeLocal(step.trim())',home)
+        self.assertIn('automation.runSteps(steps)',home)
+        automation=Path('companion/src/in/jarvis/link/Automation.java').read_text(encoding='utf8')
+        self.assertIn('h.executeLocal(cmd)',automation)
+        self.assertIn('Peer.home!=h',automation)
 
     def test_daily_review(self):
         native.schedule_local(self.db,self.row,10)
