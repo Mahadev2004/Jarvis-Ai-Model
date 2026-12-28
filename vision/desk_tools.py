@@ -19,7 +19,7 @@ else:
 EXT=set('.txt .md .pdf .docx .xlsx .pptx .csv .png .jpeg .jpg .webp .gif .mp3 .wav .mp4 .mkv .mov .json .py .cpp .java .js .ts .css .tex .log'.split())
 SOURCE=set('.py .cpp .java .js .ts .css .tex .log .json'.split())
 APPS=['Brave','Claude','Claude Code','Reverse agent','n8n']
-TOOLS=['open_claude','brave_claude','ask_claude_code','open_claude_code','open_agent','open_n8n','list_workflows',
+TOOLS=['discover_app','open_claude','brave_claude','ask_claude_code','open_claude_code','open_agent','open_n8n','list_workflows',
        'learn_n8n','build_workflow','run_workflow','list_models','use_model','ask_ollama','find_file',
        'open_file','read_locally','summarize_file','save_document','generate_document','open_last','save_last',
        'personal','pilot','automation','devices','accounts']
@@ -58,6 +58,9 @@ def command(text):
         if m:
             arg=(m.group(1) or '').strip()
             return {'action':key,'text':arg,'format':'pdf' if re.search(r'\bpdf\b',raw,re.I) else 'docx'}
+    match=re.fullmatch(r'(?:open|launch|start) (?:the app |app |application )?(.{1,100})',raw,re.I)
+    if match and norm(match[1]) not in ('projects','personal','automations','connected accounts','pilot','continuous pilot','settings','main window','the main window','youtube','camera','science lab','google','gmail'):
+        if not re.search(r'[:/\\]|\.com\b',match[1]):return {'action':'discover_app','text':match[1]}
     return None
 
 
@@ -312,7 +315,7 @@ class Desk:
         return self.record(export(self.folder(),title,body,fmt))
 
 
-def run(request,approve,db=None):
+def run(request,approve,db=None,pick=None):
     """Approval belongs to the local UI, never to a cloud model or a web request."""
     if request.get('action') in ('ask_claude_code','ask_ollama','generate_document','summarize_file','use_model','list_models','open_claude_code','open_agent'):
         if __package__:from . import personal
@@ -324,6 +327,10 @@ def run(request,approve,db=None):
     title=str(request.get('title') or '').strip()[:100]
     fmt=request.get('format','docx')
     if action not in TOOLS:raise ValueError('Unknown command.')
+    if action=='discover_app':
+        if __package__:from . import app_finder
+        else:import app_finder
+        return app_finder.open_named(text,desk,approve,pick)
     if action in ('find_file','open_file','open_last','read_locally','summarize_file'):
         matches=desk.find(text) if action!='open_last' else [Path(settings.get('last',''))]
         if not matches or not desk.allowed(matches[0]):return 'No matching document. Check F10 → Local tools → Add folder.'
@@ -377,7 +384,12 @@ def run(request,approve,db=None):
     if action in ('open_claude','brave_claude'):
         name='Brave' if action=='brave_claude' else 'Claude'
         if text and not approve('Copy the prompt for Claude Pro?',text):return 'Cancelled.'
-        start_app(name,settings,'https://claude.ai/new' if name=='Brave' else '')
+        if name=='Claude' and not executable(name,settings):
+            if __package__:from . import app_finder
+            else:import app_finder
+            result=app_finder.open_named('Claude',desk,approve,pick)
+            if not result.startswith('Requested launch'):return result
+        else:start_app(name,settings,'https://claude.ai/new' if name=='Brave' else '')
         if text:
             import pyperclip
             pyperclip.copy(text)

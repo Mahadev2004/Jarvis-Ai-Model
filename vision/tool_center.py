@@ -6,6 +6,7 @@ from PyQt6.QtCore import QStandardPaths,Qt
 from PyQt6.QtWidgets import QCheckBox,QLineEdit,QFileDialog,QInputDialog,QComboBox,QLabel
 import desk_tools as tools
 import personal
+import app_finder
 
 
 def setup(ui,page,row,btn):
@@ -17,8 +18,9 @@ def setup(ui,page,row,btn):
     def choose_folder(setting):
         path=QFileDialog.getExistingDirectory(ui,'Choose trusted folder')
         if not path:return
-        if setting=='roots':
+        if setting in ('roots','app_roots'):
             desk.save(setting,sorted(set(desk.settings.get(setting,[])+[path])))
+            if setting=='app_roots':app_finder.stamp=0
         else:desk.save(setting,path)
         ui.output.setPlainText('Selected '+path)
     def choose_app():
@@ -28,6 +30,20 @@ def setup(ui,page,row,btn):
         if path and ui.approve('Trust this application for local voice commands?',path):
             desk.save(name,path)
             if name=='Reverse agent':desk.save('registration','')
+    def browse():
+        def run():
+            entries=sorted(app_finder.catalog(desk,True),key=lambda app:app.name.lower())
+            if not entries:return 'No applications found. Add an app folder.'
+            item=ui.pick(entries)
+            if not item:return 'No selection made.'
+            if not ui.ask('Launch '+item.name+'?',item.target):return 'Cancelled.'
+            app_finder.launch(item)
+            return 'Requested launch of '+item.name
+        ui.begin(run)
+    def reset():
+        if ui.approve('Forget learned app names?', 'The next launch will search the local inventory again.'):
+            tools.Desk(ui.jobs.db).save('app_aliases',{})
+            app_finder.stamp=0
     def scan():
         names=tools.registrations(desk.settings.get('project'))
         if not names:raise ValueError('No named integrations found. Select the Claude project folder or locate a standalone agent.')
@@ -77,6 +93,7 @@ def setup(ui,page,row,btn):
     ui.local_input.returnPressed.connect(lambda:ui.safe(submit))
     row(tab,ui.local_input,btn('Run',submit))
     row(tab,btn('Setup status',show),btn('Locate app',choose_app),btn('Ollama model',select))
+    row(tab,btn('Browse apps',browse),btn('App folder',lambda:choose_folder('app_roots')),btn('Forget aliases',reset))
     row(tab,btn('Claude project',lambda:choose_folder('project')),btn('Detect Claude agents',scan),btn('n8n webhook',hook))
     row(tab,btn('Add folder',lambda:choose_folder('roots')),btn('Save folder',lambda:choose_folder('output')),ui.output_type,btn('Save selected result',save_selected))
     ui.speak=QCheckBox('Read local replies aloud')
@@ -88,7 +105,7 @@ def setup(ui,page,row,btn):
 
 def dispatch(ui,req):
     def work():
-        return tools.run(req,lambda title,text:ui.ask(title,text),ui.jobs.db)
+        return tools.run(req,lambda title,text:ui.ask(title,text),ui.jobs.db,ui.pick)
     if not ui.busy:
         ui.speak_next=ui.speak.isChecked() and req.get('action') not in ('read_locally','find_file','list_workflows')
     ui.begin(work)
@@ -104,8 +121,18 @@ def install(main,stage):
         return 'Request sent to JARVIS Personal on the laptop. Results and approvals stay there. Do not repeat it or claim it succeeded.'
     def discover_with_local(*args,**kwargs):
         registry=discover(*args,**kwargs)
+        original=registry._actions.get('open_app')
+        if original and original.valid:
+            previous=original.handler
+            def open_app(parameters=None,*args,**kwargs):
+                name=(parameters or {}).get('app_name','')
+                req=tools.command('open '+name) if isinstance(name,str) else None
+                if req and req['action'] in ('discover_app','open_claude','open_claude_code','brave_claude','open_agent','open_n8n'):
+                    return tool(req)
+                return previous(parameters,*args,**kwargs)
+            original.handler=open_app
         registry._actions['jarvis_personal']=ActionRecord(name='jarvis_personal',tier='core',valid=True,
-            description=('For explicit personal desktop requests use this instead of shell or other apps. Claude Pro is open_claude or brave_claude. Claude Code uses local Ollama. '
+            description=('For explicit personal desktop requests use this instead of shell or other apps. Use discover_app with the exact spoken app name in text, including unfamiliar apps. Claude Pro is open_claude or brave_claude. Claude Code uses local Ollama. '
             'open_agent launches the configured reverse engineering agent. Use learn_n8n for lessons, build_workflow for a manual local Ollama workflow, run_workflow for a named webhook. '
             'For file commands text is a filename. generate_document drafts locally from a topic. save_document saves supplied text exactly. save_last saves the last local tool answer. '
             'For privacy never include passwords or tokens. Pilot opens the review screen only.'),

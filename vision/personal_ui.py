@@ -213,9 +213,21 @@ class Center(QDialog):
             if self.stop.is_set():return False
         return details['approved'] and not self.stop.is_set()
 
+    def pick(self,options):
+        item={'options':options,'ready':threading.Event()}
+        self.question.emit(item)
+        while not item['ready'].wait(.1):
+            if self.stop.is_set():return None
+        return item.get('choice')
+
     def review(self,item):
         try:
             if self.stop.is_set() or not self.stage.personal_allowed:return
+            if 'options' in item:
+                labels=[str(i+1)+' · '+app.name+' · '+app.kind+' · '+app.target for i,app in enumerate(item['options'])]
+                choice,ok=QInputDialog.getItem(self,'Installed apps','Select the app to open',labels,0,False)
+                if ok:item['choice']=item['options'][labels.index(choice)]
+                return
             if item['image'] is None:
                 item['approved']=self.approve(item['title'],item['text'])
                 return

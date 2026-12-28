@@ -51,7 +51,7 @@ class VoiceTools(TestCase):
         self.assertNotEqual(first,second)
         self.assertIn('One',d.preview(first))
         self.assertIn('Two',d.preview(second))
-        self.assertEqual(self.desk.find('report docx'),[first])
+        self.assertEqual(self.desk.find('report docx'),[first.resolve()])
         self.assertNotIn('..',d.export(self.desk.folder(),'../../test','OK','txt').name)
 
     def test_allowed(self):
@@ -81,3 +81,35 @@ class VoiceTools(TestCase):
         self.assertIn('Report body',d.preview(self.desk.find('Test topic')[0]))
         d.run({'action':'save_last','text':'Another title','format':'md'},lambda *a:True,self.db)
         self.assertEqual(self.desk.find('another title')[0].read_text(),'Report body')
+
+    def test_discovery_and_rename(self):
+        from vision import app_finder as finder
+        self.assertEqual(d.command('open Misty Editor')['action'],'discover_app')
+        first=finder.Entry('Misty Editor','Start','Publisher.Editor')
+        second=finder.Entry('Misty Photo','Start','Publisher.Photo')
+        pick=Mock(return_value=second)
+        with patch.object(finder,'catalog',return_value=[first,second]),patch.object(finder,'launch') as launch:
+            finder.open_named('Misty Editor',self.desk,Mock(),pick)
+            pick.assert_not_called()
+            launch.assert_called_once_with(first)
+            finder.open_named('Misty',self.desk,Mock(),pick)
+            pick.assert_called_once()
+            launch.assert_called_with(second)
+            finder.open_named('Misty',d.Desk(self.db,self.home),Mock(),pick)
+            pick.assert_called_once()
+            launch.assert_called_with(second)
+
+    def test_catalog_refresh(self):
+        from vision import app_finder as finder
+        new=finder.Entry('Something New','Start','Publisher.New')
+        with patch.object(finder,'catalog',side_effect=[[],[new]]) as catalog,patch.object(finder,'launch') as launch:
+            finder.open_named('Something New',self.desk,Mock())
+            self.assertEqual(catalog.call_count,2)
+            launch.assert_called_once_with(new)
+
+    def test_no_speech_as_shell(self):
+        from vision import app_finder as finder
+        with patch.object(finder,'catalog',return_value=[]),patch.object(finder,'launch') as launch:
+            finder.open_named('totally unknown & exit',self.desk,Mock())
+            launch.assert_not_called()
+        self.assertIsNone(d.command('open https://example.org'))
