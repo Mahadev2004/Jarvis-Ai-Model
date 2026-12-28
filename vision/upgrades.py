@@ -1,6 +1,8 @@
 """Plan, publish and install reviewed JARVIS Python changes."""
 import ast
 import threading
+import time
+import httpx
 import base64
 import difflib
 import hashlib
@@ -114,50 +116,111 @@ def permitted(name,tree):
 
 
 def generate(task,prompt,parse):
-    engine,model,_=personal.route('code '+task,'Auto')
+    route='Auto'
     for attempt in range(2):
-        try:
-            value=parse(personal.answer(prompt,engine,model))
-            return value,engine+' · '+model
-        except (ValueError,OSError,subprocess.SubprocessError) as exc:
+        # A loaded model can briefly exhaust the resource budget between files.
+        for delay in (1,3,6,None):
+            try:
+                engine,model,_=personal.route('code '+task,route)
+                reply=personal.answer(prompt,engine,model)
+                break
+            except (httpx.TransportError,ValueError) as exc:
+                if isinstance(exc,ValueError) and not any(t in str(exc).lower() for t in ('busy','no local capacity')):
+                    if route=='Auto' and not attempt and delay is not None:
+                        route='Local only'
+                        continue
+                    raise
+                if delay is None:raise
+                time.sleep(delay)
+            except (OSError,subprocess.SubprocessError):
+                if route!='Auto' or delay is None:raise
+                route='Local only'
+        try:return parse(reply),engine+' · '+model
+        except ValueError as exc:
             if attempt:raise
             prompt+='\nRetry. Fix the preceding issue: '+str(exc)[:160]
-            if engine=='Claude Code':engine,model,_=personal.route('code '+task,'Local only')
+            if engine=='Claude Code':route='Local only'
 
 
 def unfence(reply):
     return re.sub(r'^\s*```(?:json|python|py)?\s*|\s*```\s*$','',reply).strip()
 
 
-def plan(task,tree):
+PHASE_SIZE=6
+
+
+def plan(task,tree,report=lambda msg:None):
+    """Request more pages automatically, then validate the whole dependency graph."""
     names=[n for n in tree if permitted(n,tree)]
-    prompt=('Plan a JARVIS Python change. Return JSON only: {"files":[{"path":"vision/example.py",'
-            '"goal":"implement function name(args), expected behaviour and dependencies"}]}. '
-            'Use existing paths exactly. New modules may go beside existing modules. Change an existing entry point '
-            'to wire up new code. Put helpers first, callers next and tests last. Include a root test_*.py unittest '
-            'for new features. Give exact shared interface names. No shell, secrets, dependency or approval changes. '
-            'Use as few files as needed, up to 20. vision/desk_tools.py handles voice commands, vision/tool_center.py '
-            'registers live voice actions, vision/desktop.py hosts the window, vision/compact.py is the widget.\n'
-            'Request: '+task+'\nAvailable Python files:\n'+'\n'.join(names))
-    def parse(reply):
-        data=json.loads(unfence(reply))
-        rows=data.get('files') if isinstance(data,dict) else None
-        if not isinstance(rows,list) or not 1<=len(rows)<=20:raise ValueError('Provide a plan of 1–20 files.')
-        files={}
-        for row in rows:
-            name=row.get('path') if isinstance(row,dict) else None
-            if not permitted(name,tree) or name.casefold() in {p.casefold() for p in files}:
-                raise ValueError('Invalid or repeated project path: '+str(name)[:100])
-            goal=row.get('goal')
-            if not isinstance(goal,str) or not 1<=len(goal.strip())<=500:raise ValueError('Provide a short goal per file.')
-            files[name]=goal
-        if not any(n in tree and not Path(n).name.startswith('test_') for n in files):
-            raise ValueError('Connect the feature to existing application code.')
-        if (any(n not in tree and not n.startswith('test_') for n in files)
-                or re.search(r'\b(feature|develop|build|add|create)\b',task,re.I)):
-            if not any(n.startswith('test_') for n in files):raise ValueError('Include a root test_*.py file.')
-        return files
-    return generate(task,prompt,parse)[0]
+    files={}
+    used=set()
+    cursors=set()
+    cursor=''
+    while True:
+        report('Planning upgrade · page '+str(len(cursors)+1))
+        prompt=('Plan a JARVIS Python change in dependency order. Return JSON only: '
+                '{"files":[{"path":"vision/example.py","goal":"interface and behavior","after":[]}],"next":""}. '
+                'after lists exact paths of other planned changes needed first. Use existing paths exactly. '
+                'Add new modules next to existing modules. Include existing application wiring and a root test_*.py '
+                'unittest for new features. Keep each page short (about six files). If more work remains put '
+                'a unique brief description of the remaining goals in next. Use empty next only when fully planned. '
+                'Never repeat a path. No shell, secrets, dependency installation or approval changes. '
+                'vision/desk_tools.py handles commands, vision/tool_center.py registers live voice actions, '
+                'vision/desktop.py hosts the window, vision/compact.py is the widget.\nRequest: '+task+
+                '\nRemaining: '+cursor+'\nRecent planned paths: '+', '.join(list(files)[-18:])+
+                '\nAvailable source:\n'+'\n'.join(n for n in names if n not in files))
+        def parse(reply):
+            data=json.loads(unfence(reply))
+            rows=data.get('files') if isinstance(data,dict) else None
+            if not isinstance(rows,list) or not rows:raise ValueError('Expected a nonempty plan page.')
+            more=data.get('next') or ''
+            if not isinstance(more,str) or len(more)>600 or more.strip().casefold() in cursors:
+                raise ValueError('Repeated or invalid plan continuation.')
+            page={}
+            seen=set()
+            for row in rows:
+                name=row.get('path') if isinstance(row,dict) else None
+                if not permitted(name,tree) or name.casefold() in used or name.casefold() in seen:
+                    raise ValueError('Invalid or repeated project path: '+str(name)[:100])
+                goal=row.get('goal')
+                if not isinstance(goal,str) or not 1<=len(goal.strip())<=500:raise ValueError('Provide a short goal per file.')
+                after=row.get('after',[])
+                if not isinstance(after,list) or not all(valid(n) for n in after):
+                    raise ValueError('Expected a list of dependency paths.')
+                page[name]=(goal,after)
+                seen.add(name.casefold())
+            if not more.strip():
+                paths=files.keys() | page.keys()
+                if not any(n in tree and not Path(n).name.startswith('test_') for n in paths):
+                    raise ValueError('Connect the feature to existing application code.')
+                if (any(n not in tree and not n.startswith('test_') for n in paths)
+                        or re.search(r'\b(feature|develop|build|add|create)\b',task,re.I)):
+                    if not any(n.startswith('test_') for n in paths):raise ValueError('Include a root test_*.py file.')
+            return page,more.strip()
+        page,cursor=generate(task,prompt,parse)[0]
+        files.update(page)
+        used.update(n.casefold() for n in page)
+        if not cursor:break
+        cursors.add(cursor.casefold())
+    return phases(files,tree)
+
+
+def phases(files,tree):
+    from graphlib import TopologicalSorter,CycleError
+    graph=TopologicalSorter()
+    for n,(_,deps) in files.items():
+        if any(d not in files and d not in tree for d in deps):
+            raise ValueError('Missing upgrade dependency for '+n)
+        graph.add(n,*(d for d in deps if d in files))
+    try:graph.prepare()
+    except CycleError:raise ValueError('Upgrade plan contains a dependency cycle.')
+    batches=[]
+    while graph.is_active():
+        ready=sorted(graph.get_ready(),key=lambda n:n.startswith('test_'))
+        for i in range(0,len(ready),PHASE_SIZE):
+            batches.append(ready[i:i+PHASE_SIZE])
+        graph.done(*ready)
+    return files,batches
 
 
 def propose(task,files,name,old,interfaces):
@@ -196,49 +259,65 @@ def pending(desk):
     return desk.settings.get('pending_upgrade') or {}
 
 
-def publish(task,desk,approve):
+def publish(task,desk,approve,report=lambda msg:None):
     if not task or len(task)>1800:raise ValueError('Describe a feature or a set of related changes.')
-    if not approve('Plan a local JARVIS upgrade?',REPO+'\n'+task):return 'Cancelled.'
+    report('Reading project inventory')
     head=api('commits/main')
     base=head['sha']
     tree=inventory(base)
-    files=plan(task,tree)
-    outline='\n'.join(('Edit ' if n in tree else 'Create ')+n+' · '+g for n,g in files.items())
-    if not approve('Generate code for this plan?',outline):return 'Cancelled.'
-    originals={}
-    for n in files:
-        path=local(n)
-        old=source(n,base) if n in tree else None
-        if (path.read_text(encoding='utf8') if path.exists() else None)!=old:
-            raise ValueError('Local version conflicts with main: '+n)
-        originals[n]=old
+    files,batches=plan(task,tree,report)
+    outline=[]
     outputs={}
-    interfaces=''
+    originals={}
+    interfaces={}
     engines=set()
-    for n in files:
-        new,engine=propose(task,files,n,originals[n],interfaces)
-        outputs[n]=new
-        engines.add(engine)
-        interfaces+=n+'\n'+'\n'.join(re.findall(r'(?m)^(?:async def|def|class) [^\n]{1,120}',new))[:700]+'\n'
+    for index,batch in enumerate(batches,1):
+        label=f'Phase {index}/{len(batches)}'
+        outline.append(label)
+        for n in batch:
+            report(f'{label} · {len(outputs)+1}/{len(files)} · {n}')
+            path=local(n)
+            old=source(n,base) if n in tree else None
+            if (path.read_text(encoding='utf8') if path.exists() else None)!=old:
+                raise ValueError('Local version conflicts with main: '+n)
+            originals[n]=old
+            goal,deps=files[n]
+            outline.append(('Edit ' if n in tree else 'Create ')+n+' · '+goal)
+            relevant=dict.fromkeys([n,*deps,*batch,*list(outputs)[-3:]])
+            goals={k:files[k][0] for k in relevant if k in files}
+            context='\n'.join(interfaces[k] for k in dict.fromkeys([*list(outputs)[-3:],*deps]) if k in interfaces)
+            new,engine=propose(task,goals,n,old,context)
+            outputs[n]=new
+            engines.add(engine)
+            interfaces[n]=n+'\n'+'\n'.join(re.findall(r'(?m)^(?:async def|def|class) [^\n]{1,120}',new))[:700]
+        report(label+' · checking generated source')
+        for n in batch:compile(outputs[n],n,'exec')
+    report('All phases generated · preparing review')
     diff='\n'.join(changes(n,originals[n] or '',new) for n,new in outputs.items())
-    if len(diff)>90000:raise ValueError('Split this feature into smaller reviewable changes.')
     branch='jarvis/upgrade-'+uuid.uuid4().hex[:12]
-    review=REPO+' · '+branch+'\n'+', '.join(sorted(engines))+'\nSyntax checked only. Publishing runs CI. Inspect Details.\n'
+    title=f'JARVIS upgrade · files {len(outputs)} · phases {len(batches)}'
+    review=REPO+' · '+branch+'\n'+title+'\n'+task+'\n'+', '.join(sorted(engines))+'\nSyntax checked only. Publishing runs CI. Inspect Details.\n'
     if pending(desk):review+='Replaces tracked upgrade '+pending(desk).get('url','')+'\n'
-    if not approve('Commit all files and open a pull request?',review+outline+'\n'+diff):return 'Cancelled.'
+    if not approve('Commit all phases and open a pull request?',review+'\n'.join(outline)+'\n'+diff):return 'Cancelled.'
+    report('Checking approved base')
     if api('commits/main')['sha']!=base:raise ValueError('Main changed. Regenerate the proposal.')
-    title='JARVIS upgrade · '+str(len(outputs))+' Python files'
-    entries=[dict(path=n,mode=tree.get(n,{}).get('mode','100644'),type='blob',content=v) for n,v in outputs.items()]
-    tree_sha=api('git/trees',{'base_tree':head['commit']['tree']['sha'],'tree':entries})['sha']
+    # Each Git tree builds on its predecessor. No branch is visible until the full commit exists.
+    tree_sha=head['commit']['tree']['sha']
+    for index,batch in enumerate(batches,1):
+        report(f'Publishing phase {index}/{len(batches)}')
+        entries=[dict(path=n,mode=tree.get(n,{}).get('mode','100644'),type='blob',content=outputs[n]) for n in batch]
+        tree_sha=api('git/trees',{'base_tree':tree_sha,'tree':entries})['sha']
+    report('Creating combined commit')
     commit=api('git/commits',dict(message=title,tree=tree_sha,parents=[base]))['sha']
+    report('Creating review branch')
     try:
         api('git/refs',dict(ref='refs/heads/'+branch,sha=commit))
-        pr=api('pulls',dict(title=title,head=branch,base='main',body='Review the complete diff and Windows checks before merging.\n\n'+'\n'.join('- `'+n+'`' for n in files)))
+        pr=api('pulls',dict(title=title,head=branch,base='main',body=title+'\n\nReview the complete diff in Files changed and check Windows CI before merging.'))
     except Exception:
         raise ValueError('Check branch '+branch+' before retrying publication.')
     manifest={n:dict(before=None if originals[n] is None else digest(originals[n]),after=digest(new)) for n,new in outputs.items()}
     desk.save('pending_upgrade',dict(files=manifest,number=pr['number'],url=pr['html_url'],head=commit))
-    return 'Review and test before merging. '+pr['html_url']+' · After merge and Windows checks say “install Jarvis upgrade”.'
+    return title+' · Review and test before merging. '+pr['html_url']+' · After merge and Windows checks say “install Jarvis upgrade”.'
 
 
 def apply_bundle(bundle,desk):
@@ -289,11 +368,11 @@ def apply_bundle(bundle,desk):
     return 'Installed '+str(len(bundle))+' files. Quit and restart JARVIS. Backup: '+str(backup)
 
 
-def install(desk,approve):
+def install(desk,approve,report=lambda msg:None):
     item=pending(desk)
     files=item.get('files')
     if not files and item.get('name'):files={'vision/'+item['name']:item}
-    if not isinstance(files,dict) or not 1<=len(files)<=20 or not str(item.get('number','')).isdigit():raise ValueError('No tracked upgrade to install.')
+    if not isinstance(files,dict) or not files or not str(item.get('number','')).isdigit():raise ValueError('No tracked upgrade to install.')
     pr=api('pulls/'+str(item['number']))
     if not pr.get('merged') or pr['base']['ref']!='main' or pr['head']['sha']!=item['head']:
         raise ValueError('The reviewed PR must be merged unchanged into main first.')
@@ -304,7 +383,8 @@ def install(desk,approve):
     bundle={}
     diff=[]
     tree=inventory(sha)
-    for n,expected in files.items():
+    for index,(n,expected) in enumerate(files.items(),1):
+        report(f'Verifying {index}/{len(files)} · {n}')
         if n not in tree or not permitted(n,tree):raise ValueError('Unexpected path on main.')
         path=local(n)
         new=source(n,sha)
@@ -320,7 +400,7 @@ def install(desk,approve):
     return apply_bundle(bundle,desk)
 
 
-def _handle(action,task,desk,approve):
+def _handle(action,task,desk,approve,report):
     if action=='connect_github':
         gh=shutil.which('gh')
         if not gh:raise ValueError('Install GitHub CLI first from https://cli.github.com/')
@@ -329,15 +409,23 @@ def _handle(action,task,desk,approve):
         if os.name=='nt':subprocess.Popen(args,creationflags=subprocess.CREATE_NEW_CONSOLE)
         else:raise ValueError('In a terminal run gh auth login --hostname github.com --web')
         return 'Finish the GitHub sign-in in the new terminal. Then say “check GitHub”.'
-    if action=='install_upgrade':return install(desk,approve)
+    if action=='install_upgrade':return install(desk,approve,report)
     if action=='github_status':
         info=api('')
         permission='push access reported' if info.get('permissions',{}).get('push') else 'push access unconfirmed'
         return REPO+' · read OK · '+permission+' · '+pending(desk).get('url','')
-    return publish(task,desk,approve)
+    return publish(task,desk,approve,report)
 
 
-def handle(action,task,desk,approve):
+class Cancelled(Exception):
+    pass
+
+
+def handle(action,task,desk,approve,progress=None,stop=None):
+    def report(message):
+        if stop is not None and stop.is_set():raise Cancelled()
+        if progress:progress(message)
     if not LOCK.acquire(blocking=False):raise ValueError('An upgrade is already in progress.')
-    try:return _handle(action,task,desk,approve)
+    try:return _handle(action,task,desk,approve,report)
+    except Cancelled:return 'Stopped. No upgrade branch or local changes were applied.'
     finally:LOCK.release()

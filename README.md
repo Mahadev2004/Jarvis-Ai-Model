@@ -8,7 +8,7 @@ Press **F10 → Local tools** to select an Ollama model, discover Claude integra
 
 ### Building new features by voice
 
-Say “Jarvis, develop a new feature that adds a focus timer to the widget”. Review the proposed files and combined diff. After approval JARVIS publishes one branch and pull request. Review Windows checks and merge before requesting installation. This local development flow is separate from the legacy Mark self_upgrade plugin. See [multi-file upgrades](PERSONAL.md#reviewed-jarvis-upgrades).
+Say “Jarvis, develop a new feature that adds a focus timer to the widget”. JARVIS plans dependency-ordered phases and advances automatically. Follow progress in F10 and review the combined diff once at the end. After approval JARVIS publishes one branch and pull request. Review Windows checks and merge before requesting installation. This local development flow is separate from the legacy Mark self_upgrade plugin. See [multi-file upgrades](PERSONAL.md#reviewed-jarvis-upgrades).
 
 ## Start on Windows
 

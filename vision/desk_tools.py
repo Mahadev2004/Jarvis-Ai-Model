@@ -492,7 +492,7 @@ def agent_session(desk,approve,text):
     return 'Sent to the Claude Code session. Check its window for permissions and results.'
 
 
-def run(request,approve,db=None,pick=None):
+def run(request,approve,db=None,pick=None,progress=None,stop=None):
     """Approval belongs to the local UI, never to a cloud model or a web request."""
     if request.get('action') in ('auto_task','ask_claude_code','ask_ollama','generate_document','summarize_file','use_model','list_models','open_claude_code','open_agent'):
         if __package__:from . import personal
@@ -507,14 +507,14 @@ def run(request,approve,db=None,pick=None):
     if action in ('connect_github','upgrade_jarvis','install_upgrade','github_status'):
         if __package__:from . import upgrades
         else:import upgrades
-        return upgrades.handle(action,text,desk,approve)
+        return upgrades.handle(action,text,desk,approve,progress,stop)
     if action=='auto_model':
         desk.save('model','')
         return 'Automatic model selection enabled. Environment overrides still apply.'
     if action=='auto_task':
         specific=command(text)
         if specific and specific['action']!='auto_task':
-            return run(specific,approve,desk.db,pick)
+            return run(specific,approve,desk.db,pick,progress,stop)
     if action=='check_tools':return status(desk,not request.get('cached'))
     if action=='select_agent':
         options=[(name,path) for name,path in agent_options(settings,desk.home) if norm(name.split(' · ')[1])==norm(text)]
@@ -644,7 +644,7 @@ def classic(cmd):
     def approve(title,details):
         return input(title+'\n'+details+'\nType YES to proceed: ').strip()=='YES'
     try:
-        result=run(request,approve)
+        result=run(request,approve,progress=print)
     except (ImportError,ModuleNotFoundError):
         if request['action']=='auto_task' and command(request['text']) is None:return None
         return 'Use Vision for this feature or install its optional dependency.'

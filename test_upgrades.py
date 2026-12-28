@@ -106,9 +106,10 @@ class Upgrade(TestCase):
             return u.handle('upgrade_jarvis','create a focus timer feature',self.desk,approve)
 
     def test_cancel(self):
-        for step in range(3):
-            self.assertEqual(self.simulate(Mock(side_effect=[True]*step+[False])),'Cancelled.')
-            self.assertTrue(all(len(c.args)==1 for c in self.api.call_args_list))
+        approve=Mock(return_value=False)
+        self.assertEqual(self.simulate(approve),'Cancelled.')
+        approve.assert_called_once()
+        self.assertTrue(all(len(c.args)==1 for c in self.api.call_args_list))
 
     def test_branch(self):
         self.simulate(lambda *a:True)
@@ -166,3 +167,79 @@ class Upgrade(TestCase):
         data['files'].pop()
         with patch.object(p,'route',return_value=('Ollama','test',{})),patch.object(p,'answer',return_value=json.dumps(data)):
             with self.assertRaises(ValueError):u.plan('create timer',self.tree)
+
+    def test_large_single_request(self):
+        self.setup_project()
+        paths=[f'vision/focus_{i}.py' for i in range(43)]
+        rows=[dict(path=n,goal='define duration') for n in paths]
+        rows.extend([dict(path='vision/compact.py',goal='wire duration',after=paths),
+                     dict(path='test_minutes.py',goal='test duration',after=['vision/compact.py'])])
+        pages=[json.dumps(dict(files=rows[i:i+5],next=f'remaining from {i+5}' if i+5<len(rows) else ''))
+               for i in range(0,len(rows),5)]
+        self.new_sources={n:'def duration(): return 25\n#'+('x'*2300)+'\n' for n in paths}
+        self.new_sources.update({'vision/compact.py':'from .focus_0 import duration\nsize = duration()\n',
+             'test_minutes.py':'import unittest\nfrom vision.focus_0 import duration\nclass Test(unittest.TestCase):\n    def test_duration(self): self.assertEqual(duration(),25)\n'})
+        replies=pages+[json.dumps({'edits':[{'old':self.old,'new':v}]}) if n=='vision/compact.py' else v for n,v in self.new_sources.items()]
+        uploaded={}
+        trees=['tree']
+        def github(path,body=None):
+            if path=='commits/main':return self.head
+            if path=='git/trees/main?recursive=1':return {'tree':list(self.tree.values())}
+            if path=='git/trees':
+                self.assertEqual(body['base_tree'],trees[-1])
+                self.assertLessEqual(len(body['tree']),u.PHASE_SIZE)
+                uploaded.update({r['path']:r['content'] for r in body['tree']})
+                trees.append('tree-'+str(len(trees)))
+                return {'sha':trees[-1]}
+            if path=='git/commits':
+                self.assertEqual(body['tree'],trees[-1])
+                self.assertEqual(uploaded,self.new_sources)
+                return {'sha':'branch'}
+            if path=='git/refs':return {}
+            if path=='pulls':return self.pr
+            self.fail(path)
+        progress=[]
+        approve=Mock(return_value=True)
+        with patch.object(u,'api',side_effect=github),patch.object(u,'source',return_value=self.old),patch.object(p,'route',return_value=('Ollama','local',{})),patch.object(p,'answer',side_effect=replies):
+            result=d.run(d.command('Jarvis, develop a new feature for focus timers'),approve,self.desk.db,progress=progress.append)
+        approve.assert_called_once()
+        self.assertGreater(len(approve.call_args.args[1]),90000)
+        self.assertIn('files 45',result)
+        self.assertEqual(len(trees)-1,10)
+        self.assertTrue(any('Phase 10/10' in m for m in progress))
+        self.desk=d.Desk(self.desk.db)
+        self.assertEqual(len(u.pending(self.desk)['files']),45)
+        self.assertIn('Installed 45',self.install())
+        for n,v in self.new_sources.items():self.assertEqual((u.ROOT.parent/n).read_text(),v)
+
+    def test_stop_between_files(self):
+        import threading
+        self.setup_project()
+        stop=threading.Event()
+        approve=Mock()
+        def answer(prompt,*args):
+            if 'File: vision/timer.py' in prompt:stop.set()
+            return self.replies.pop(0)
+        with patch.object(u,'api',side_effect=[self.head,{'tree':list(self.tree.values())}]) as api,patch.object(u,'source',return_value=self.old),patch.object(p,'route',return_value=('Ollama','local',{})),patch.object(p,'answer',side_effect=answer):
+            result=u.handle('upgrade_jarvis','create a timer',self.desk,approve,stop=stop)
+        self.assertIn('Stopped',result)
+        self.assertEqual(api.call_count,2)
+        approve.assert_not_called()
+        self.assertEqual(self.path.read_text(),self.old)
+
+    def test_dependencies(self):
+        self.assertEqual(u.phases({'b.py':('caller',['a.py']),'a.py':('helper',[])},{})[1],[['a.py'],['b.py']])
+        for bad in [{'a.py':('cycle',['a.py'])},{'a.py':('unknown',['gone.py'])}]:
+            with self.assertRaises(ValueError):u.phases(bad,{})
+
+    def test_stalled_planner(self):
+        self.setup_project()
+        page=json.dumps({'files':[dict(path='vision/compact.py',goal='wire')],'next':'more'})
+        with patch.object(p,'route',return_value=('Ollama','local',{})),patch.object(p,'answer',return_value=page) as answer:
+            with self.assertRaises(ValueError):u.plan('create timer',self.tree)
+            self.assertEqual(answer.call_count,3)
+
+    def test_resource_retry(self):
+        with patch.object(p,'route',side_effect=[ValueError('No local capacity.'),('Ollama','small',{})]),patch.object(p,'answer',return_value='valid'),patch.object(u.time,'sleep') as wait:
+            self.assertEqual(u.generate('test','request',str)[0],'valid')
+            wait.assert_called_once_with(1)
