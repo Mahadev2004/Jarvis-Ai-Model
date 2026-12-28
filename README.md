@@ -183,7 +183,7 @@ Vision only retains the current renderer, reuses a float buffer, pauses frame dr
 
 ## JARVIS Link for Android
 
-Use the [Android companion review workflow](https://github.com/Mahadev2004/Jarvis-Ai-Model/actions/workflows/android-review.yml) for the latest successful main build. The older tracked APK predates the new features. Version 0.3 includes phone commands, named routines, local touch controls, the Science Lab and optional standalone Gemini sessions. Paired mode needs no phone key. See [Projects and Link](PROJECTS.md) for permissions, usage and limits. Back up phone notes before replacing an older test build. Review signing keys differ and Android may require uninstalling and pairing again.
+Use the [Android companion review workflow](https://github.com/Mahadev2004/Jarvis-Ai-Model/actions/workflows/android-review.yml) for the latest successful main build. The older tracked APK predates the new features. Version 0.4 adds optional on-device Gemma inference and concurrent front and rear previews on compatible hardware. It includes phone commands, named routines, local touch controls, the Science Lab and optional standalone Gemini sessions. Paired mode needs no phone key. See [Projects and Link](PROJECTS.md) for permissions, usage and limits. Back up phone notes before replacing an older test build. Review signing keys differ and Android may require uninstalling and pairing again.
 
 ### Pair once
 
@@ -201,7 +201,7 @@ Use the [Android companion review workflow](https://github.com/Mahadev2004/Jarvi
 - A disconnected command is never silently retried. Check the laptop before repeating a request. Alerts are best effort. If the listener is restricted on your Android build, phone command entry still works without notification access.
 - The laptop stores a hash of the pairing token in its private runtime config folder. The phone stores an encrypted token using Android Keystore. Native and browser pairing are distinct after login. This is a locally signed review APK. A build signed with another key will require uninstalling the previous test build and pairing again.
 - The desktop tests cover the link routes with FastAPI TestClient (requires fastapi and httpx). Run python -m unittest test_companion in an environment with these dependencies. The APK was compiled for target SDK 35, signature verified and aligned. Physical camera, background notification delivery, OS-specific approvals and a live Gemini session have not been exercised here.
-- To rebuild on Linux use companion/build.sh with JDK 17 or 21, Android platform 35 and Build Tools 35.0.0, Python 3, zip, curl and ANDROID_HOME set. This script is for test builds only. It uses an ephemeral review key by default. APK includes ZXing Core 3.5.3 and the Apache 2.0 licence. See companion/assets/NOTICE.txt.
+- To rebuild on Linux use companion/build.sh with JDK 21, Gradle 9.6.1, Android platform 36 and Build Tools 35.0.0, Python 3 and ANDROID_HOME set. This script is for test builds only. The release variant uses the local Gradle debug key. GitHub review builds can have different signatures. APK includes ZXing Core 3.5.3 and the Apache 2.0 licence. See companion/assets/NOTICE.txt.
 
 ## Hosted workspaces
 
@@ -287,4 +287,4 @@ The Android client uses ZXing Core for QR scanning. See [third-party notices](co
 
 ## Built-in project workspace
 
-Press F9 or say “Jarvis, open projects” in Vision. [Projects and Link](PROJECTS.md) covers the built-in project team, linked knowledge, custom modules, local MCP tools, Voice ID, phone controls, reference coverage and remaining gaps. None of the four reference projects needs to be running. Close the main window to keep the assistant in its draggable widget. Use Quit JARVIS to exit.
+Press F9 or say “Jarvis, open projects” in Vision. [Projects and Link](PROJECTS.md) covers the built-in project team, linked knowledge, custom modules, local MCP tools, Voice ID, phone controls, reference coverage and remaining gaps. The F9 Actions menu includes a PDF queue, model cost estimates, scoped worker tasks, optional hosted desktops, Composio, Telegram and screen-assisted Pilot. None of the four reference projects needs to be running. Close the main window to keep the assistant in its draggable widget. Use Quit JARVIS to exit.
