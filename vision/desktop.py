@@ -110,6 +110,9 @@ class Stage(QWidget):
         self.shortcut = QShortcut(QKeySequence("F8"),win)
         self.shortcut.activated.connect(self.settings_menu)
         self.projects = None
+        self.reminders = QTimer(self)
+        self.reminders.timeout.connect(self.check_reminders)
+        self.reminders.start(15000)
         self.project_key = QShortcut(QKeySequence("F9"), win)
         self.project_key.activated.connect(self.open_projects)
         win._codejob_sig.connect(self.code_job)
@@ -192,6 +195,20 @@ class Stage(QWidget):
         self.dismiss_result.hide()
         self.results.hide()
 
+    def check_reminders(self):
+        if not self.win._ready or not self.win._lock_screen.isHidden() or self.win._overlay is not None:
+            return
+        import sqlite3, os
+        from project_hub import Notebook
+        from operations import due_now
+        db=Path(os.getenv("LOCALAPPDATA") or Path.home())/"JarvisAbhay"/"projects.sqlite3"
+        if db.is_file():
+            try:
+                for task in due_now(Notebook(db),int(time.time())):
+                    self.phone_notice(task["project"]+" · "+task["body"][:88])
+            except (sqlite3.Error,OSError):
+                self.notice("Reminder storage unavailable")
+
     def open_projects(self):
         if not self.win._ready or not self.win._lock_screen.isHidden() or self.win._overlay is not None:
             return
@@ -203,6 +220,7 @@ class Stage(QWidget):
             except (OSError, sqlite3.Error):
                 self.notice("Project storage unavailable")
                 return
+        self.projects.guard(self.projects.reload)
         self.projects.show()
         self.projects.raise_()
         self.projects.activateWindow()
@@ -239,6 +257,8 @@ class Stage(QWidget):
             self.hud._vis_i = None
 
     def choose(self,mode):
+        if (self.air.active or self.air.busy) and (mode=="orb") != (self.mode=="orb"):
+            self.air.stop()
         if not self.isHidden():
             self.hud.hud_style = "face" if mode == "face" else "core"
         if mode != "face":
@@ -261,6 +281,16 @@ class Stage(QWidget):
             if command.removeprefix("jarvis, ").removeprefix("jarvis ") in (
                     "stop hand gestures","turn off hand gestures","stop desktop gestures","turn off camera","close camera"):
                 self.air.stop()
+                return
+            if command in ("jarvis, open pilot", "jarvis open pilot", "open pilot", "pilot mode"):
+                if self.win._ready and self.win._lock_screen.isHidden() and self.win._overlay is None:
+                    widget=getattr(self.win,"compact",None)
+                    if widget and widget.isVisible():
+                        widget.restore()
+                    self.open_projects()
+                    if self.projects:
+                        self.projects.operation.setCurrentText("Pilot on")
+                        self.projects.state.setText("Review desktop control with Run…")
                 return
             mode=view_command(msg[4:])
             compact = getattr(self.win, "compact", None)
@@ -327,6 +357,20 @@ class Stage(QWidget):
         self.pending = active[0][:48] if active else ""
         if len(active)>1:
             self.pending += f"   +{len(active)-1}"
+
+    def keyPressEvent(self,event):
+        if self.mode=="orb" and self.win._ready and self.win._lock_screen.isHidden() and self.win._overlay is None:
+            key=event.key()
+            if key==Qt.Key.Key_R:
+                self.orb=Core()
+                return
+            if key in (Qt.Key.Key_Plus,Qt.Key.Key_Equal,Qt.Key.Key_Minus):
+                self.orb.zoom=max(.4,min(1.8,self.orb.zoom*(.9 if key==Qt.Key.Key_Minus else 1.1)))
+                return
+            if key==Qt.Key.Key_G and not event.isAutoRepeat():
+                self.air.toggle()
+                return
+        super().keyPressEvent(event)
 
     def mousePressEvent(self,event):
         self.settings_popup.hide()

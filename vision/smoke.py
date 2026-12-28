@@ -121,6 +121,12 @@ def check():
         QTest.qWait(200)
         assert reopened.isVisible() and reopened.isMaximized()
         assert compact.isHidden() and reopened.stage.mode == "face"
+        reopened.close()
+        QTest.qWait(180)
+        assert reopened.compact is compact and compact.isVisible() and compact.timer.isActive()
+        reopened._log_sig.emit("You: Jarvis, open the main window.")
+        QTest.qWait(150)
+        assert reopened.isVisible() and compact.isHidden()
         reopened.hide()
         stage.choose("wave")
         print("JARVIS workspace, setup, camera, settings, briefing, reconfiguration and confirmation OK",flush=True)

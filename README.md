@@ -185,9 +185,11 @@ Vision only retains the current renderer, reuses a float buffer, pauses frame dr
 
 One JARVIS session runs on your computer. The native companion in companion/ uses the same MARK dashboard and command queue. Android needs no Gemini key. The APK also contains the touch version of the Science Lab. This build supersedes the separate OpenUltron adapter. It keeps the instant phone actions idea and uses a small native client instead of a second AI or Accessibility Pilot.
 
-[Download JARVIS-Link.apk](https://github.com/Mahadev2004/Jarvis-Ai-Model/raw/refs/heads/main/companion/JARVIS-Link.apk) for Android 9 or newer. This review build has not been tested on a physical phone.
+For the new local phone commands, inbox and Pilot launcher, use the [0.2 Android review build](https://github.com/Mahadev2004/Jarvis-Ai-Model/actions/runs/52246532701) or build from source. Test builds use independent signing keys. Installing a different key can require uninstalling the previous review build and re-pairing. Preserve local notes first.
 
-APK SHA-256 `727f1a3fa21fd0eff5d7cb8dffb778ed5ae1121cf6f8fdf5db4f891ff355d576`
+[Earlier 0.1 JARVIS-Link.apk](https://github.com/Mahadev2004/Jarvis-Ai-Model/raw/refs/heads/main/companion/JARVIS-Link.apk) for Android 9 or newer. This review build has not been tested on a physical phone.
+
+0.1 APK SHA-256 `727f1a3fa21fd0eff5d7cb8dffb778ed5ae1121cf6f8fdf5db4f891ff355d576`
 
 ### Pair once
 

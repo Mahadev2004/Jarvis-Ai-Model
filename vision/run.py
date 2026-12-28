@@ -1,10 +1,14 @@
 """Run the existing staged assistant, attaching the new front end on its Qt thread."""
 from pathlib import Path
 import sys
+import os
 
 if __name__ == "__main__":
     sys.path.insert(0, str(Path.cwd()))
     import main
+    if os.getenv("JARVIS_VOICE_ID")=="1":
+        import voice_filter
+        voice_filter.install(main)
     import ui
     from workspace import build_window
     ui.MainWindow=build_window(ui.MainWindow)

@@ -117,6 +117,8 @@ def build_window(base):
             self.stage.settings_popup.hide()
             if self.stage.projects is not None:
                 self.stage.projects.hide()
+            if self.stage.air.orbit and (self.stage.air.busy or self.stage.air.active):
+                self.stage.air.stop()
             self.compact.present()
             self.hide()
 

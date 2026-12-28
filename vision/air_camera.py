@@ -76,6 +76,8 @@ def camera(test=False):
             cam.set(cv2.CAP_PROP_FRAME_WIDTH,640)
             cam.set(cv2.CAP_PROP_FRAME_HEIGHT,480)
             cam.set(cv2.CAP_PROP_BUFFERSIZE,1)
+            from orb_hands import OrbHands
+            tracker=OrbHands() if "--orb" in sys.argv else None
             detector=Swipe()
             failures=0
             ready=False
@@ -97,7 +99,15 @@ def camera(test=False):
                     frame=cv2.resize(frame,(480,round(h*480/w)),interpolation=cv2.INTER_AREA)
                 image=mp.Image(image_format=mp.ImageFormat.SRGB,data=cv2.cvtColor(frame,cv2.COLOR_BGR2RGB))
                 stamp=time.monotonic()
-                hands=model.detect_for_video(image,int(1000*stamp)).hand_landmarks
+                result=model.detect_for_video(image,int(1000*stamp))
+                hands=result.hand_landmarks
+                if tracker is not None:
+                    event=tracker.update((label[0].category_name,[(p.x,p.y) for p in hand])
+                                         for label, hand in zip(result.handedness,hands) if label)
+                    if event:
+                        say(" ".join(map(str,event)))
+                    time.sleep(max(0,1/22-(time.monotonic()-start)))
+                    continue
                 sample=None
                 if len(hands)==1:
                     sample=pose([((1-p.x)*w/h,p.y) for p in hands[0]])

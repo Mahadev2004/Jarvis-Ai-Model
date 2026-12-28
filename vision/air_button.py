@@ -24,6 +24,7 @@ class AirButton(QPushButton):
         self.proc=None
         self.active=self.busy=self.practice=self.saving=False
         self.failure=""
+        self.orbit=False
         self.setFixedSize(44,44)
         self.setAccessibleName("Desktop hand gestures")
         self.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -64,14 +65,15 @@ class AirButton(QPushButton):
         if self.busy or self.active:
             self.stop()
         else:
-            self.start()
+            self.start(orbit=self.stage.mode=="orb")
 
-    def start(self,practice=False):
+    def start(self,practice=False,orbit=False):
         if self.proc is not None:
             return
         if sys.platform!="win32":
             self.stage.notice("Desktop swipes require Windows")
             return
+        self.orbit=orbit
         self.practice=practice
         self.busy=True
         self.failure=""
@@ -88,7 +90,7 @@ class AirButton(QPushButton):
         proc.errorOccurred.connect(lambda err:self.finished(proc,setup,1)
             if err==QProcess.ProcessError.FailedToStart else None)
         proc.start(sys.executable if setup else str(PYTHON),
-                   ["-I","-X","utf8",WORKER]+(["--prepare"] if setup else ["--watch-parent"]))
+                   ["-I","-X","utf8",WORKER]+(["--prepare"] if setup else ["--watch-parent"]+(["--orb"] if self.orbit else [])))
 
     def read(self,proc):
         while self.proc is proc and proc.canReadLine():
@@ -100,8 +102,21 @@ class AirButton(QPushButton):
                 self.active=True
                 self.busy=False
                 self.refresh()
+                if self.orbit:
+                    self.stage.notice("Pinch to spin · spread two pinches to zoom")
+                    continue
                 self.stage.notice("Practice · no shortcuts" if self.practice else "Hand gestures on · voice stays available")
-            elif msg.startswith("DO ") and self.active:
+            elif msg.startswith(("SPIN ", "ZOOM ")) and self.active and self.orbit:
+                stage=self.stage
+                if stage.mode!="orb" or not stage.isVisible() or not stage.win._lock_screen.isHidden() or stage.win._overlay is not None:
+                    continue
+                parts=msg.split()
+                if parts[0]=="SPIN" and len(parts)==3:
+                    stage.orb.yaw+=float(parts[1])*5
+                    stage.orb.pitch+=float(parts[2])*5
+                elif parts[0]=="ZOOM" and len(parts)==2:
+                    stage.orb.zoom=max(.4,min(1.8,stage.orb.zoom*float(parts[1])))
+            elif msg.startswith("DO ") and self.active and not self.orbit:
                 self.perform(msg[3:])
             elif msg.startswith("ERROR "):
                 self.failure=msg[6:]

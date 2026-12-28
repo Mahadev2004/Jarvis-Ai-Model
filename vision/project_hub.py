@@ -22,6 +22,9 @@ READS = {
     'FounderOS · coverage': (FOUNDER, '/brain/coverage'),
     'FounderOS · recently learned': (FOUNDER, '/brain/learned'),
     'OpenUltron · agents': (ULTRON, '/v1/managed-agents'),
+    'OpenUltron · Voice ID': (ULTRON, '/v1/ultron/voice'),
+    'OpenUltron · action history': (ULTRON, '/v1/ultron/actions'),
+    'OpenUltron · diagnostics': (ULTRON, '/v1/ultron/diagnostics'),
     'OpenUltron · skills': (ULTRON, '/v1/skills'),
     'OpenUltron · speech status': (ULTRON, '/v1/speech/health'),
     'OpenUltron · models': (ULTRON, '/v1/models'),
@@ -48,11 +51,13 @@ def endpoint(service):
     return u
 
 
-def request(service, path, payload=None, ticket=None):
+def request(service, path, payload=None, ticket=None, timeout=8):
     u = endpoint(service)
     headers = {'Accept': 'application/json'}
     token = os.getenv(key(service) + '_TOKEN')
     cookie = os.getenv(key(service) + '_COOKIE')
+    if service == ULTRON and os.getenv('JARVIS_OPENULTRON_OWNER'):
+        headers['x-ultron-owner'] = os.environ['JARVIS_OPENULTRON_OWNER']
     if token:
         headers['Authorization'] = 'Bearer ' + token
     if cookie:
@@ -64,11 +69,14 @@ def request(service, path, payload=None, ticket=None):
     if ticket:
         headers['Idempotency-Key'] = ticket
     body = None
-    if payload is not None:
+    if isinstance(payload,bytes):
+        headers['Content-Type'] = 'application/octet-stream'
+        body = payload
+    elif payload is not None:
         headers['Content-Type'] = 'application/json'
         body = json.dumps(payload).encode()
     # No redirects, proxy inheritance or automatic replay of writes.
-    with closing(http.client.HTTPConnection(u.hostname, u.port, timeout=8)) as conn:
+    with closing(http.client.HTTPConnection(u.hostname, u.port, timeout=timeout)) as conn:
         conn.request('POST' if body else 'GET', u.path.rstrip('/') + path, body, headers)
         response = conn.getresponse()
         if not 200 <= response.status < 300:
@@ -125,6 +133,7 @@ class Notebook:
         self.path = Path(path)
         self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("CREATE TABLE IF NOT EXISTS reminders(ticket TEXT PRIMARY KEY, due INTEGER NOT NULL, period INTEGER NOT NULL)")
             db.execute("""CREATE TABLE IF NOT EXISTS records(
                 id TEXT PRIMARY KEY, project TEXT NOT NULL, kind TEXT NOT NULL, body TEXT NOT NULL,
                 state TEXT NOT NULL, updated TEXT NOT NULL, destination TEXT, agent TEXT, receipt TEXT)""")
