@@ -18,6 +18,13 @@ class Routing(TestCase):
                             ('create a PDF about trees','generate_document')]:
             self.assertEqual(d.command('Jarvis, '+phrase)['action'],kind)
 
+    def test_reset_model(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            db=Notebook(Path(tmp)/'test.db')
+            d.Desk(db).save('model','fixed')
+            d.run(d.command('use automatic model selection'),Mock(),db)
+            self.assertFalse(d.Desk(db).settings['model'])
+
     def test_wake(self):
         from main import command_from
         self.assertEqual(command_from('Jarvis, install Jarvis upgrade'),'install Jarvis upgrade')

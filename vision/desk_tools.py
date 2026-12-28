@@ -19,7 +19,7 @@ else:
 EXT=set('.txt .md .pdf .docx .xlsx .pptx .csv .png .jpeg .jpg .webp .gif .mp3 .wav .mp4 .mkv .mov .json .py .cpp .java .js .ts .css .tex .log'.split())
 SOURCE=set('.py .cpp .java .js .ts .css .tex .log .json'.split())
 APPS=['Brave','Claude','Claude Code','Reverse agent','n8n']
-TOOLS=['connect_github','auto_task','upgrade_jarvis','install_upgrade','github_status','check_tools','select_agent','discover_app','open_claude','brave_claude','ask_claude_code','open_claude_code','open_agent','open_n8n','list_workflows',
+TOOLS=['auto_model','connect_github','auto_task','upgrade_jarvis','install_upgrade','github_status','check_tools','select_agent','discover_app','open_claude','brave_claude','ask_claude_code','open_claude_code','open_agent','open_n8n','list_workflows',
        'learn_n8n','build_workflow','run_workflow','list_models','use_model','ask_ollama','find_file',
        'open_file','read_locally','summarize_file','save_document','generate_document','open_last','save_last',
        'personal','pilot','automation','devices','accounts']
@@ -53,6 +53,7 @@ def command(text):
         ('build_workflow',r'(?:create|build|make)(?: an?| my)? n8n workflow(?: for)?'),
         ('run_workflow',r'run (?:my )?(?:n8n )?workflow'),
         ('list_models',r'(?:show|list)(?: my)?(?: local)? ollama models'),
+        ('auto_model',r'(?:use|enable|switch to) automatic model selection'),
         ('use_model',r'(?:switch to|use|select) ollama(?: model)?'),
         ('ask_ollama',r'ask ollama(?: to)?'),
         ('find_file',r'(?:find|locate|search for)(?: my| the)? (?:file|document)(?: called)?'),
@@ -504,6 +505,9 @@ def run(request,approve,db=None,pick=None):
         if __package__:from . import upgrades
         else:import upgrades
         return upgrades.handle(action,text,desk,approve)
+    if action=='auto_model':
+        desk.save('model','')
+        return 'Automatic model selection enabled. Environment overrides still apply.'
     if action=='auto_task':
         specific=command(text)
         if specific and specific['action']!='auto_task':
@@ -638,7 +642,9 @@ def classic(cmd):
         return input(title+'\n'+details+'\nType YES to proceed: ').strip()=='YES'
     try:
         result=run(request,approve)
-    except (ImportError,ModuleNotFoundError):return 'Use Vision for this feature or install its optional dependency.'
+    except (ImportError,ModuleNotFoundError):
+        if request['action']=='auto_task' and command(request['text']) is None:return None
+        return 'Use Vision for this feature or install its optional dependency.'
     except Exception as exc:return str(exc) if type(exc)==ValueError else 'Local tool unavailable. Check setup in Vision.'
     if len(result)>400:print(result)
     return result[:400]
