@@ -69,7 +69,10 @@ def camera(test=False):
             assert not model.detect_for_video(image,1).hand_landmarks
             say("Model ready")
             return
-        cam=cv2.VideoCapture(0)
+        for index in (0,1,2):
+            cam=cv2.VideoCapture(index)
+            if cam.isOpened():break
+            cam.release()
         try:
             if not cam.isOpened():
                 raise OSError("Camera unavailable")
@@ -78,6 +81,8 @@ def camera(test=False):
             cam.set(cv2.CAP_PROP_BUFFERSIZE,1)
             from orb_hands import OrbHands
             tracker=OrbHands() if "--orb" in sys.argv else None
+            from hand_mouse import HandMouse
+            pointer=HandMouse() if '--mouse' in sys.argv else None
             detector=Swipe()
             failures=0
             ready=False
@@ -107,6 +112,12 @@ def camera(test=False):
                     if event:
                         say(" ".join(map(str,event)))
                     time.sleep(max(0,1/22-(time.monotonic()-start)))
+                    continue
+                if pointer:
+                    points=[((1-p.x)*w/h,p.y) for p in hands[0]] if len(hands)==1 else []
+                    event=pointer.feed(points,w/h,stamp)
+                    if event:say(event)
+                    time.sleep(max(0,1/25-(time.monotonic()-start)))
                     continue
                 sample=None
                 if len(hands)==1:

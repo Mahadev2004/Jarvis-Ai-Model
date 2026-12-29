@@ -58,6 +58,22 @@ def check():
             stage.air.perform("screenshot")
             assert stage.note == "Practice · screenshot"
             stage.air.stop()
+            from unittest.mock import Mock
+            with patch.object(stage.air,"spawn") as spawn:
+                stage.log("You: Jarvis, practice hand mouse.")
+                spawn.assert_called_once()
+                assert stage.air.mouse and stage.air.practice
+                worker=Mock()
+                stage.air.proc=worker
+                worker.canReadLine.side_effect=[True,True,True,False]
+                worker.readLine.side_effect=[b"AIR READY",b"AIR MOVE 0.2 0.3",b"AIR DOWN"]
+                stage.air.read(worker)
+                assert stage.note=="Practice · DOWN" and stage.air.pointer is None
+                stage.log("You: Jarvis, stop hand mouse.")
+                assert stage.air.proc is None and not stage.air.active
+                stage.log("You: Jarvis, start hand mouse.")
+                assert stage.air.pointer is not None
+                stage.air.stop()
         for mode in ["wave", "face", "orb", "wave"]:
             stage.choose(mode)
             ui._app.processEvents()

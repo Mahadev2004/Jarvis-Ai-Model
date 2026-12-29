@@ -4,6 +4,9 @@ import sys
 import glass
 from PyQt6.QtCore import QRectF
 import threading
+import time
+from hand_mouse import Pointer,MOUSE_SWIPES
+from PyQt6.QtCore import QTimer
 from PyQt6.QtCore import QProcess, QStandardPaths, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QPainter, QPen
 from PyQt6.QtWidgets import QApplication, QPushButton
@@ -25,6 +28,11 @@ class AirButton(QPushButton):
         self.active=self.busy=self.practice=self.saving=False
         self.failure=""
         self.orbit=False
+        self.mouse=False
+        self.pointer=None
+        self.last_frame=0
+        self.guard=QTimer(self)
+        self.guard.timeout.connect(self.watch_mouse)
         self.setFixedSize(44,44)
         self.setAccessibleName("Desktop hand gestures")
         self.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -67,12 +75,40 @@ class AirButton(QPushButton):
         else:
             self.start(orbit=self.stage.mode=="orb")
 
-    def start(self,practice=False,orbit=False):
+    def blocked(self):
+        return QApplication.activeModalWidget() is not None or any(
+            getattr(self.stage.win,n,None) is not None and not getattr(self.stage.win,n).isHidden()
+            for n in ("_lock_screen","_confirm_overlay","_overlay","_remote_overlay"))
+
+    def watch_mouse(self):
+        if not self.pointer:return
+        if self.pointer.api.GetAsyncKeyState(0x1B)&0x8000:
+            self.stop()
+        elif self.blocked() or time.monotonic()-self.last_frame>.4:
+            self.pointer.release()
+
+    def release_mouse(self):
+        self.guard.stop()
+        if self.pointer:self.pointer.release()
+        self.pointer=None
+        self.mouse=False
+
+    def start(self,practice=False,orbit=False,mouse=False):
         if self.proc is not None:
             return
         if sys.platform!="win32":
             self.stage.notice("Desktop swipes require Windows")
             return
+        if mouse and self.blocked():return
+        self.mouse=mouse
+        if mouse and not practice:
+            try:import win32api
+            except ImportError:
+                self.stage.notice("Windows mouse controls unavailable")
+                self.mouse=False
+                return
+            self.pointer=Pointer(win32api)
+            self.guard.start(80)
         self.orbit=orbit
         self.practice=practice
         self.busy=True
@@ -90,7 +126,7 @@ class AirButton(QPushButton):
         proc.errorOccurred.connect(lambda err:self.finished(proc,setup,1)
             if err==QProcess.ProcessError.FailedToStart else None)
         proc.start(sys.executable if setup else str(PYTHON),
-                   ["-I","-X","utf8",WORKER]+(["--prepare"] if setup else ["--watch-parent"]+(["--orb"] if self.orbit else [])))
+                   ["-I","-X","utf8",WORKER]+(["--prepare"] if setup else ["--watch-parent"]+(["--orb"] if self.orbit else ["--mouse"] if self.mouse else [])))
 
     def read(self,proc):
         while self.proc is proc and proc.canReadLine():
@@ -105,6 +141,9 @@ class AirButton(QPushButton):
                 if self.orbit:
                     self.stage.notice("Pinch to spin · spread two pinches to zoom")
                     continue
+                if self.mouse:
+                    self.stage.notice("Practice · hand mouse" if self.practice else "Hand mouse on · Esc stops")
+                    continue
                 self.stage.notice("Practice · no shortcuts" if self.practice else "Hand gestures on · voice stays available")
             elif msg.startswith(("SPIN ", "ZOOM ")) and self.active and self.orbit:
                 stage=self.stage
@@ -116,6 +155,17 @@ class AirButton(QPushButton):
                     stage.orb.pitch+=float(parts[2])*5
                 elif parts[0]=="ZOOM" and len(parts)==2:
                     stage.orb.zoom=max(.4,min(1.8,stage.orb.zoom*float(parts[1])))
+            elif self.active and self.mouse and (msg.startswith("MOVE ") or msg in ("DOWN","RIGHT","RELEASE")):
+                if self.practice:
+                    if msg in ("DOWN","RIGHT"):self.stage.notice("Practice · "+msg)
+                elif self.pointer:
+                    self.last_frame=time.monotonic()
+                    try:
+                        if self.blocked():self.pointer.release()
+                        else:self.pointer.apply(msg)
+                    except Exception:
+                        self.stop()
+                        self.stage.notice("Mouse control stopped")
             elif msg.startswith("DO ") and self.active and not self.orbit:
                 self.perform(msg[3:])
             elif msg.startswith("ERROR "):
@@ -124,13 +174,10 @@ class AirButton(QPushButton):
                 self.stage.notice(msg)
 
     def perform(self,action):
-        if action not in VALID or not self.active:
+        if not self.active or self.blocked() or (action not in VALID and not (self.mouse and action in MOUSE_SWIPES.values())):
             return
         if self.practice:
             self.stage.notice("Practice · "+action)
-            return
-        if any(getattr(self.stage.win,n,None) is not None and not getattr(self.stage.win,n).isHidden()
-               for n in ("_lock_screen","_confirm_overlay","_overlay","_remote_overlay")):
             return
         if action=="screenshot":
             if self.saving:
@@ -162,12 +209,14 @@ class AirButton(QPushButton):
         if setup and code==0:
             self.spawn(False)
             return
+        self.release_mouse()
         self.active=self.busy=False
         self.refresh()
         self.stage.notice("Camera setup failed · check internet and retry" if setup else
                           "Camera unavailable · check permissions or close other camera apps")
 
     def stop(self):
+        self.release_mouse()
         proc,self.proc=self.proc,None
         self.active=self.busy=self.practice=False
         self.refresh()

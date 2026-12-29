@@ -21,6 +21,23 @@ Run Start-JARVIS.cmd once to enable the [Windows sign-in widget](PERSONAL.md#win
 
 Live keeps its Python packages separate. You can leave MARK installed. No Git, manual pip commands or local AI model download is required for the default launch.
 
+## Hand mouse on Windows
+
+Adapted from [Hand Gesture Control](https://github.com/Mahadev2004/Hand-Gesture-Control-). With the camera off, open the controls menu and select **Practise hand mouse** or say “Jarvis, practice hand mouse”. Practice displays actions without controlling the desktop. Stop the camera before switching modes. Select **Hand mouse** or say “Jarvis, start hand mouse” for live control. The camera stays off at sign-in.
+
+| In Hand mouse mode | Action |
+| --- | --- |
+| Point with just your index finger | Move the cursor on the primary display |
+| Touch thumb to index, then release | Left-click. Repeat twice for a double-click |
+| Hold the same pinch while moving | Drag. Separate fingers to drop |
+| Touch thumb to middle finger | Right-click once per pinch |
+| Swipe two fingers left or right | Previous or next tab |
+| Swipe two fingers up or down | Scroll |
+| Swipe an open palm left or right | Previous or next window |
+| Swipe an open palm up or down | Windows + Up or Down to maximize, restore or minimize |
+
+Point before pinching. Keep the other fingers curled. Lower the hand between swipes. Press Escape in live Hand mouse mode, click the camera button, or say “Jarvis, stop hand mouse”. Losing tracking during a drag releases the button, so practise on a blank desktop first. Keep other people out of camera view. These controls use the existing local gesture worker. The regular desktop swipe and Core controls below retain their mappings.
+
 ## Desktop hand gestures on Windows
 
 Start Gemini Live and press the camera button beside the controls at the top right. A first click sets up an isolated MediaPipe environment using the internet. The button is amber while loading and green when active. Leave JARVIS running in the background to control other windows. Voice and camera are independent. No additional wake word is required for a swipe.

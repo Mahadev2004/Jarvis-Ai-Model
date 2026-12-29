@@ -4,6 +4,8 @@ from pathlib import Path
 
 WIN, CTRL, SHIFT, ALT, TAB = 0x5B,0x11,0x10,0x12,0x09
 KEYS = {
+    "previous tab":(CTRL,SHIFT,TAB), "next tab":(CTRL,TAB),
+    "maximize":(WIN,0x26), "minimize":(WIN,0x28),
     "back":(0xA6,), "forward":(0xA7,),
     "previous window":(ALT,SHIFT,TAB), "next window":(ALT,TAB),
     "desktop left":(WIN,CTRL,0x25), "desktop right":(WIN,CTRL,0x27),
@@ -22,7 +24,7 @@ def shortcut(action,api):
     held=[]
     try:
         for k in keys:
-            flags = int(k in (WIN,0x25,0x27,0xA6,0xA7))
+            flags = int(k in (WIN,0x25,0x26,0x27,0x28,0xA6,0xA7))
             api.keybd_event(k,0,flags,0)
             held.append((k,flags))
     finally:

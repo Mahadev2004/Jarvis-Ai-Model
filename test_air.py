@@ -81,3 +81,74 @@ class AirTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             shortcut('next window',api)
         self.assertEqual(api.keybd_event.call_args.args,(0x12,0,2,0))
+
+
+class HandMouseTests(unittest.TestCase):
+    def setUp(self):
+        from vision.hand_mouse import HandMouse,Pointer
+        self.mouse=HandMouse()
+        self.api=Mock()
+        self.api.GetSystemMetrics.side_effect=[1001,801]*40
+        self.pointer=Pointer(self.api)
+        self.now=0
+
+    def frame(self,points):
+        self.now+=.04
+        msg=self.mouse.feed(points,1,self.now)
+        if msg:self.pointer.apply(msg)
+        return msg
+
+    def test_cursor_and_drag(self):
+        self.frame(hand(1))
+        self.assertEqual(self.api.SetCursorPos.call_args.args,((455,280),))
+        points=hand(1,.6)
+        self.frame(points)
+        self.assertEqual(self.api.SetCursorPos.call_args.args,((475,280),))
+        points[4]=points[8]
+        self.assertIsNone(self.frame(points))
+        self.assertEqual(self.frame(points),'DOWN')
+        points[4]=points[8]=(.72,.36)
+        self.assertTrue(self.frame(points).startswith('MOVE'))
+        self.assertTrue(self.pointer.down)
+        self.assertEqual(self.frame(hand(1)),'RELEASE')
+        self.assertEqual([call.args[0] for call in self.api.mouse_event.call_args_list],[2,4])
+
+    def test_right_once_per_pinch(self):
+        self.frame(hand(1))
+        points=hand(1)
+        points[4]=points[12]
+        for _ in range(24):self.frame(points)
+        self.assertEqual([call.args[0] for call in self.api.mouse_event.call_args_list],[8,16])
+
+    def test_tracking_loss_and_rearm(self):
+        points=hand(1)
+        self.frame(points)
+        points[4]=points[8]
+        self.frame(points)
+        self.frame(points)
+        self.assertTrue(self.pointer.down)
+        self.frame([])
+        self.frame(points)
+        self.frame(points)
+        self.assertFalse(self.pointer.down)
+        self.pointer.release()
+        self.assertEqual(self.api.mouse_event.call_count,2)
+
+    def test_shortcuts(self):
+        from vision.hand_mouse import HandMouse
+        for count,dx,dy,action in [(4,.25,0,'next window'),(4,-.25,0,'previous window'),
+                    (2,.25,0,'next tab'),(2,-.25,0,'previous tab'),(2,0,-.25,'scroll up'),
+                    (4,0,-.25,'maximize'),(4,0,.25,'minimize')]:
+            self.mouse=HandMouse()
+            events=[]
+            for u in [0,0,0,0,0,.12,.30,.58,.81,1]:
+                msg=self.frame(hand(count,.5+dx*u,.6+dy*u))
+                if msg:events.append(msg)
+            self.assertEqual(events,['DO '+action])
+        self.api.mouse_event.assert_not_called()
+
+    def test_no_unarmed_click_or_invalid_movement(self):
+        for msg in ['DOWN','RIGHT','MOVE nan 1','MOVE -1 0','DOWN']:
+            self.pointer.apply(msg)
+        self.api.mouse_event.assert_not_called()
+        self.api.SetCursorPos.assert_not_called()

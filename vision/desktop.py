@@ -363,10 +363,13 @@ class Stage(QWidget):
         if msg.startswith("You:"):
             command=msg[4:].lower().strip(" .,!?" )
             if command.removeprefix("jarvis, ").removeprefix("jarvis ") in (
-                    "stop hand gestures","turn off hand gestures","stop desktop gestures","turn off camera","close camera"):
+                    "stop hand mouse","turn off hand mouse","stop hand gestures","turn off hand gestures","stop desktop gestures","turn off camera","close camera"):
                 self.air.stop()
                 return
             spoken=command.removeprefix("jarvis, ").removeprefix("jarvis ")
+            if spoken in ("start hand mouse","turn on hand mouse","practise hand mouse","practice hand mouse"):
+                if self.ready_personal():self.air.start(mouse=True,practice=spoken.startswith("pract"))
+                return
             if spoken in ("open personal","open automations","open connected accounts","open continuous pilot"):
                 if not self.ready_personal():return
                 widget=getattr(self.win,"compact",None)
@@ -554,6 +557,8 @@ class Stage(QWidget):
         item("Particle wave" if self.mode=="face" else "Humanoid",
              lambda:self.choose("wave" if self.mode=="face" else "face"))
         if sys.platform=="win32" and not (self.air.active or self.air.busy):
+            item("Hand mouse",lambda:self.air.start(mouse=True))
+            item("Practise hand mouse",lambda:self.air.start(mouse=True,practice=True))
             item("Practise hand gestures",lambda:self.air.start(practice=True))
         item("Holographic core",lambda:self.choose("orb"))
         if self.mode=="orb":
