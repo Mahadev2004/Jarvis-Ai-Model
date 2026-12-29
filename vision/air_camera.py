@@ -81,8 +81,8 @@ def camera(test=False):
             cam.set(cv2.CAP_PROP_BUFFERSIZE,1)
             from orb_hands import OrbHands
             tracker=OrbHands() if "--orb" in sys.argv else None
-            from hand_mouse import HandMouse
-            pointer=HandMouse() if '--mouse' in sys.argv else None
+            from hand_mouse import HandMouse,AutoHands
+            pointer=AutoHands() if '--auto' in sys.argv else HandMouse() if '--mouse' in sys.argv else None
             detector=Swipe()
             failures=0
             ready=False

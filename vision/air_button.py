@@ -28,7 +28,7 @@ class AirButton(QPushButton):
         self.active=self.busy=self.practice=self.saving=False
         self.failure=""
         self.orbit=False
-        self.mouse=False
+        self.mouse=self.automatic=False
         self.pointer=None
         self.last_frame=0
         self.guard=QTimer(self)
@@ -43,7 +43,7 @@ class AirButton(QPushButton):
 
     def refresh(self):
         self.setToolTip(("Stop gesture camera" if self.active else
-                         "Cancel camera startup" if self.busy else "Start desktop hand gestures")+
+                         "Cancel camera startup" if self.busy else "Start automatic hand mouse and gestures")+
                         (" · Practice only" if self.practice else ""))
         self.update()
 
@@ -91,14 +91,16 @@ class AirButton(QPushButton):
         self.guard.stop()
         if self.pointer:self.pointer.release()
         self.pointer=None
-        self.mouse=False
+        self.mouse=self.automatic=False
 
-    def start(self,practice=False,orbit=False,mouse=False):
+    def start(self,practice=False,orbit=False,mouse=None):
         if self.proc is not None:
             return
         if sys.platform!="win32":
             self.stage.notice("Desktop swipes require Windows")
             return
+        self.automatic=mouse is None and not orbit
+        mouse=self.automatic or bool(mouse)
         if mouse and self.blocked():return
         self.mouse=mouse
         if mouse and not practice:
@@ -125,8 +127,9 @@ class AirButton(QPushButton):
         proc.finished.connect(lambda code,status:self.finished(proc,setup,code))
         proc.errorOccurred.connect(lambda err:self.finished(proc,setup,1)
             if err==QProcess.ProcessError.FailedToStart else None)
+        flags=["--orb"] if self.orbit else ["--auto"] if self.automatic else ["--mouse"] if self.mouse else []
         proc.start(sys.executable if setup else str(PYTHON),
-                   ["-I","-X","utf8",WORKER]+(["--prepare"] if setup else ["--watch-parent"]+(["--orb"] if self.orbit else ["--mouse"] if self.mouse else [])))
+                   ["-I","-X","utf8",WORKER]+(["--prepare"] if setup else ["--watch-parent"]+flags))
 
     def read(self,proc):
         while self.proc is proc and proc.canReadLine():
@@ -140,6 +143,9 @@ class AirButton(QPushButton):
                 self.refresh()
                 if self.orbit:
                     self.stage.notice("Pinch to spin · spread two pinches to zoom")
+                    continue
+                if self.automatic:
+                    self.stage.notice("Practice · point or swipe" if self.practice else "Auto · point or swipe · Esc stops")
                     continue
                 if self.mouse:
                     self.stage.notice("Practice · hand mouse" if self.practice else "Hand mouse on · Esc stops")
@@ -157,6 +163,7 @@ class AirButton(QPushButton):
                     stage.orb.zoom=max(.4,min(1.8,stage.orb.zoom*float(parts[1])))
             elif self.active and self.mouse and (msg.startswith("MOVE ") or msg in ("DOWN","RIGHT","RELEASE")):
                 if self.practice:
+                    if msg.startswith("MOVE "):self.stage.notice("Practice · cursor")
                     if msg in ("DOWN","RIGHT"):self.stage.notice("Practice · "+msg)
                 elif self.pointer:
                     self.last_frame=time.monotonic()

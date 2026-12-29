@@ -21,28 +21,27 @@ Run Start-JARVIS.cmd once to enable the [Windows sign-in widget](PERSONAL.md#win
 
 Live keeps its Python packages separate. You can leave MARK installed. No Git, manual pip commands or local AI model download is required for the default launch.
 
-## Hand mouse on Windows
+## Automatic hand controls on Windows
 
-Adapted from [Hand Gesture Control](https://github.com/Mahadev2004/Hand-Gesture-Control-). With the camera off, open the controls menu and select **Practise hand mouse** or say “Jarvis, practice hand mouse”. Practice displays actions without controlling the desktop. Stop the camera before switching modes. Select **Hand mouse** or say “Jarvis, start hand mouse” for live control. The camera stays off at sign-in.
+Say **“Jarvis, start hand gestures”** or **“Jarvis, start hand mouse”**. Both start the same automatic mode. The camera button does this in Wave and Fragments. Core keeps its rotation and zoom controls. The camera stays off at sign-in. The first use may download the local MediaPipe model.
 
-| In Hand mouse mode | Action |
+To try the gestures without controlling Windows, say **“Jarvis, practice hand gestures”** or choose **Practise automatic gestures** from the controls menu. Stop practice with the camera button before going live.
+
+| Hand movement | Result |
 | --- | --- |
-| Point with just your index finger | Move the cursor on the primary display |
-| Touch thumb to index, then release | Left-click. Repeat twice for a double-click |
-| Hold the same pinch while moving | Drag. Separate fingers to drop |
-| Touch thumb to middle finger | Right-click once per pinch |
-| Swipe two fingers left or right | Previous or next tab |
-| Swipe two fingers up or down | Scroll |
-| Swipe an open palm left or right | Previous or next window |
-| Swipe an open palm up or down | Windows + Up or Down to maximize, restore or minimize |
+| Point with just your index finger for a moment | Control the primary display cursor |
+| Touch thumb to index after pointing, then release | Left-click |
+| Keep the pinch closed and move | Drag until release |
+| Touch thumb to middle finger after pointing | Right-click once |
+| Extend two, three or four adjacent fingers | Pause the cursor and use the swipes below |
+| Extend only index and little finger, swipe left or right | Previous or next tab |
+| Extend only index and little finger, swipe up or down | Windows + Up or Down for window sizing |
 
-Point before pinching. Keep the other fingers curled. Lower the hand between swipes. Press Escape in live Hand mouse mode, click the camera button, or say “Jarvis, stop hand mouse”. Losing tracking during a drag releases the button, so practise on a blank desktop first. Keep other people out of camera view. These controls use the existing local gesture worker. The regular desktop swipe and Core controls below retain their mappings.
+Point again to return to cursor control. Finish a pinch before starting a swipe. Tracking loss releases a drag. Press Escape or say “Jarvis, stop hand gestures” to stop automatic control.
 
-## Desktop hand gestures on Windows
+**Swipes only** and **Classic hand mouse** are optional menu choices. Classic retains the [Hand Gesture Control](https://github.com/Mahadev2004/Hand-Gesture-Control-) mappings, including two fingers for tabs, an open palm for switching windows and vertical palm swipes for window sizing.
 
-Start Gemini Live and press the camera button beside the controls at the top right. A first click sets up an isolated MediaPipe environment using the internet. The button is amber while loading and green when active. Leave JARVIS running in the background to control other windows. Voice and camera are independent. No additional wake word is required for a swipe.
-
-To check recognition without triggering shortcuts, open the controls menu and choose **Practise hand gestures** while the camera is off. Amber during practice means actions are displayed only. Click once to stop practice, then click again to go live.
+### Desktop swipes in automatic and swipes-only modes
 
 Hold one hand steady for about a quarter second. Extend the fingers in order from the index finger, keeping the rest curled. The thumb is ignored. Swipe clearly in your intended direction within about half a second. Relax your hand or lower it briefly between commands.
 

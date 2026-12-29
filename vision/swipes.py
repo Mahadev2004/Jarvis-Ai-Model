@@ -12,7 +12,7 @@ def dist(a, b):
     return hypot(a[0]-b[0], a[1]-b[1])
 
 
-def pose(points):
+def pose(points,automatic=False):
     """Require adjacent extended fingers starting at index. Ignore thumb position."""
     if len(points) != 21:
         return None
@@ -27,7 +27,9 @@ def pose(points):
         straight = dist(base,tip) > .87*length
         pattern.append(straight and dist(tip,wrist) > dist(pip,wrist)+.18*scale)
     count = sum(pattern)
-    if count not in ACTIONS or pattern != [True]*count + [False]*(4-count):
+    if automatic and pattern==[True,False,False,True]:
+        count='shortcuts'
+    elif (count not in ACTIONS and not (automatic and count==1)) or pattern != [True]*count + [False]*(4-count):
         return None
     center = tuple(sum(points[j][i] for j in (0,5,9,13,17))/5 for i in (0,1))
     return count, *center, scale
@@ -35,7 +37,8 @@ def pose(points):
 
 class Swipe:
     """One pose, a short stable hold, then one stroke. No repeat until neutral."""
-    def __init__(self):
+    def __init__(self,actions=ACTIONS):
+        self.actions=actions
         self.locked = False
         self.last = -10
         self.absent = None
@@ -96,4 +99,4 @@ class Swipe:
             direction = 'left' if dx<0 else 'right'
         else:
             direction = 'up' if dy<0 else 'down'
-        return ACTIONS[fingers][direction]
+        return self.actions[fingers][direction]

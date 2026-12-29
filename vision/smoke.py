@@ -62,7 +62,7 @@ def check():
             with patch.object(stage.air,"spawn") as spawn:
                 stage.log("You: Jarvis, practice hand mouse.")
                 spawn.assert_called_once()
-                assert stage.air.mouse and stage.air.practice
+                assert stage.air.automatic and stage.air.mouse and stage.air.practice
                 worker=Mock()
                 stage.air.proc=worker
                 worker.canReadLine.side_effect=[True,True,True,False]
@@ -71,8 +71,8 @@ def check():
                 assert stage.note=="Practice · DOWN" and stage.air.pointer is None
                 stage.log("You: Jarvis, stop hand mouse.")
                 assert stage.air.proc is None and not stage.air.active
-                stage.log("You: Jarvis, start hand mouse.")
-                assert stage.air.pointer is not None
+                stage.log("You: Jarvis, start hand gestures.")
+                assert stage.air.automatic and stage.air.pointer is not None
                 stage.air.stop()
         for mode in ["wave", "face", "orb", "wave"]:
             stage.choose(mode)

@@ -152,3 +152,77 @@ class HandMouseTests(unittest.TestCase):
             self.pointer.apply(msg)
         self.api.mouse_event.assert_not_called()
         self.api.SetCursorPos.assert_not_called()
+
+
+class AutomaticGestureTests(unittest.TestCase):
+    def setUp(self):
+        from vision.hand_mouse import AutoHands
+        self.auto=AutoHands()
+        self.now=0
+
+    def frame(self,points):
+        self.now+=.04
+        return self.auto.feed(points,1,self.now)
+
+    def point(self):
+        for _ in range(6):event=self.frame(hand(1))
+        self.assertTrue(event.startswith('MOVE '))
+
+    def stroke(self,count,dx,dy):
+        events=[]
+        for u in [0,0,0,0,0,.12,.30,.58,.81,1]:
+            points=hand(count,.5+dx*u,.6+dy*u)
+            if count==5:points[9:17]=hand(0,.5+dx*u,.6+dy*u)[9:17]
+            event=self.frame(points)
+            if event:events.append(event)
+        return events
+
+    def test_switch_both_ways(self):
+        self.point()
+        self.assertEqual(self.stroke(2,.24,0),['RELEASE','DO forward'])
+        self.assertIsNone(self.frame(hand(1)))
+        self.point()
+        self.now+=.7
+        self.point()
+        self.assertEqual(self.stroke(4,-.24,0),['RELEASE','DO desktop left'])
+
+    def test_automatic_actions(self):
+        for count,mapping in {**ACTIONS,5:dict(left='previous tab',right='next tab',up='maximize',down='minimize')}.items():
+            for direction,dx,dy in [('left',-.25,0),('right',.25,0),('up',0,-.25),('down',0,.25)]:
+                self.setUp()
+                self.assertEqual(self.stroke(count,dx,dy),['DO '+mapping[direction]])
+
+    def test_drag_owns_motion(self):
+        self.point()
+        pts=hand(1)
+        pts[4]=pts[8]
+        self.assertIsNone(self.frame(pts))
+        self.assertEqual(self.frame(pts),'DOWN')
+        for i in range(15):
+            pts=hand(4,.5+i*.02)
+            pts[4]=pts[8]
+            self.assertTrue(self.frame(pts).startswith('MOVE '))
+        self.assertEqual(self.frame(hand(4)),'RELEASE')
+        self.assertIsNone(self.frame(hand(1)))
+
+    def test_right_and_loss(self):
+        self.point()
+        pts=hand(1)
+        pts[4]=pts[12]
+        self.assertEqual([self.frame(pts) for _ in range(4)],[None,'RIGHT',None,None])
+        self.assertEqual(self.frame([]),'RELEASE')
+        self.assertIsNone(self.frame(pts))
+        self.point()
+        pts[4]=pts[8]
+        self.frame(pts)
+        self.assertEqual(self.frame(pts),'DOWN')
+        self.now+=.3
+        self.assertEqual(self.frame(pts),'RELEASE')
+
+    def test_brief_and_ambiguous_poses(self):
+        for n in [0,1,1,0,1,2,3,1,1,1,0]:self.assertIsNone(self.frame(hand(n)))
+        self.point()
+        self.assertEqual(self.frame(hand(2)),'RELEASE')
+        pts=hand(1)
+        pts[4]=pts[8]
+        for _ in range(5):self.assertIsNone(self.frame(pts))
