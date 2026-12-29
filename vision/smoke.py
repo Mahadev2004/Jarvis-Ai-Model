@@ -60,16 +60,38 @@ def check():
             stage.air.stop()
             from unittest.mock import Mock
             with patch.object(stage.air,"spawn") as spawn:
+                import base64
+                from PyQt6.QtCore import QBuffer, QIODevice
+                from PyQt6.QtGui import QImage
+                stage.air.click()
+                assert stage.air.busy and stage.air.isEnabled()
+                view=stage.air.preview
+                assert view.isVisible() and not view.grab().isNull()
+                stage.air.click()
+                assert view.isHidden()
+                spawn.reset_mock()
                 stage.log("You: Jarvis, practice hand mouse.")
                 spawn.assert_called_once()
                 assert stage.air.automatic and stage.air.mouse and stage.air.practice
                 worker=Mock()
                 stage.air.proc=worker
-                worker.canReadLine.side_effect=[True,True,True,False]
-                worker.readLine.side_effect=[b"AIR READY",b"AIR MOVE 0.2 0.3",b"AIR DOWN"]
+                view.message("Starting camera…")
+                img=QImage(128,96,QImage.Format.Format_RGB32)
+                img.fill(0xff345678)
+                buf=QBuffer()
+                buf.open(QIODevice.OpenModeFlag.WriteOnly)
+                assert img.save(buf,"JPEG")
+                packet=b"AIR FRAME 1 "+base64.b64encode(bytes(buf.data()))
+                worker.canReadLine.side_effect=[True]*4+[False]
+                worker.readLine.side_effect=[b"AIR READY",packet,b"AIR MOVE 0.2 0.3",b"AIR DOWN"]
                 stage.air.read(worker)
                 assert stage.note=="Practice · DOWN" and stage.air.pointer is None
+                assert view.image.width()==128 and view.action=="Pinch held"
+                assert view.x()==18 and view.y()+view.height()==stage.height()-18
+                assert not view.grab().isNull()
+                assert not view.frame("FRAME 1 ?","Auto")
                 stage.log("You: Jarvis, stop hand mouse.")
+                assert view.isHidden() and view.image.isNull()
                 assert stage.air.proc is None and not stage.air.active
                 stage.log("You: Jarvis, start hand gestures.")
                 assert stage.air.automatic and stage.air.pointer is not None

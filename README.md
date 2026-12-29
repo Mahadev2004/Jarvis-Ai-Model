@@ -25,6 +25,10 @@ Live keeps its Python packages separate. You can leave MARK installed. No Git, m
 
 Say **“Jarvis, start hand gestures”** or **“Jarvis, start hand mouse”**. Both start the same automatic mode. The camera button does this in Wave and Fragments. Core keeps its rotation and zoom controls. The camera stays off at sign-in. The first use may download the local MediaPipe model.
 
+**Camera preview on Windows** — Click the camera at the top right. The lower-left card shows setup progress, then a mirrored view of the frames being analyzed. Green lines join the hand landmarks and the gold dot marks your index fingertip. Watch for “Hand tracked”, then point until “Cursor” appears. The label reports recognition, not an accuracy score. Use one hand for desktop controls. In Core, pinch to rotate or use two pinches to zoom.
+
+Click the camera again to stop and clear the preview. The preview stays inside the main window. Automatic gestures can remain active when you switch to the widget. Frames stay in memory locally, but a screenshot of the visible window can include the preview. If no video appears, check the card for errors. Allow desktop apps under **Windows Settings → Privacy & security → Camera**, close other camera apps and retry. First setup needs internet.
+
 To try the gestures without controlling Windows, say **“Jarvis, practice hand gestures”** or choose **Practise automatic gestures** from the controls menu. Stop practice with the camera button before going live.
 
 | Hand movement | Result |

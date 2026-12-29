@@ -226,3 +226,25 @@ class AutomaticGestureTests(unittest.TestCase):
         pts=hand(1)
         pts[4]=pts[8]
         for _ in range(5):self.assertIsNone(self.frame(pts))
+
+
+class CameraTests(unittest.TestCase):
+    def test_camera_with_no_frames_is_released(self):
+        from vision.air_camera import open_camera
+        cv = Mock()
+        dead, live = Mock(), Mock()
+        dead.read.return_value = (False, None)
+        frame = Mock(size=20)
+        live.read.return_value = (True, frame)
+        cv.VideoCapture.side_effect = [dead, live]
+        self.assertEqual(open_camera(cv), (live, frame))
+        dead.release.assert_called_once()
+        live.release.assert_not_called()
+
+    def test_no_camera(self):
+        from vision.air_camera import open_camera
+        cv = Mock()
+        cv.VideoCapture.return_value.isOpened.return_value = False
+        with self.assertRaises(OSError):
+            open_camera(cv)
+        self.assertEqual(cv.VideoCapture.call_count, cv.VideoCapture.return_value.release.call_count)

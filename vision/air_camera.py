@@ -1,4 +1,5 @@
-"""Opt-in worker. No audio. No image output. Only fixed action names on stdout."""
+"""Opt-in worker. No audio. Optional local preview over the private Qt pipe."""
+import base64
 import hashlib
 import json
 import os
@@ -52,6 +53,46 @@ def prepare():
         marker.touch()
 
 
+def open_camera(cv2):
+    # Some virtual cameras open successfully but never return an image.
+    backends = [cv2.CAP_DSHOW, cv2.CAP_ANY] if os.name == "nt" else [cv2.CAP_ANY]
+    for index in range(3):
+        for backend in backends:
+            say(f"Trying camera {index + 1}…")
+            cam = cv2.VideoCapture(index, backend)
+            try:
+                if cam.isOpened():
+                    cam.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
+                    cam.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
+                    cam.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+                    for _ in range(3):
+                        ok, frame = cam.read()
+                        if ok and frame is not None and frame.size:
+                            return cam, frame
+            except cv2.error:
+                pass
+            cam.release()
+    raise OSError("Camera unavailable")
+
+
+def preview(cv2, frame, hands):
+    h,w = frame.shape[:2]
+    scale = min(256/w, 192/h)
+    width,height = max(1,round(w*scale)),max(1,round(h*scale))
+    img = cv2.flip(cv2.resize(frame,(width,height),interpolation=cv2.INTER_AREA),1)
+    for hand in hands:
+        pts = [(round((1-p.x)*(width-1)),round(p.y*(height-1))) for p in hand]
+        for chain in ((0,1,2,3,4),(0,5,9,13,17,0),(5,6,7,8),(9,10,11,12),
+                      (13,14,15,16),(17,18,19,20)):
+            for a,b in zip(chain,chain[1:]):
+                cv2.line(img,pts[a],pts[b],(170,244,75),1,cv2.LINE_AA)
+        for i,pt in enumerate(pts):
+            cv2.circle(img,pt,4 if i==8 else 2,(60,205,255) if i==8 else (255,255,255),-1,cv2.LINE_AA)
+    ok,data = cv2.imencode(".jpg",img,[cv2.IMWRITE_JPEG_QUALITY,76])
+    if ok:
+        return f"FRAME {len(hands)} " + base64.b64encode(data).decode("ascii")
+
+
 def camera(test=False):
     import cv2
     import mediapipe as mp
@@ -67,18 +108,16 @@ def camera(test=False):
         if test:
             image=mp.Image(image_format=mp.ImageFormat.SRGB,data=np.zeros((320,480,3),dtype=np.uint8))
             assert not model.detect_for_video(image,1).hand_landmarks
+            from types import SimpleNamespace
+            hand=[SimpleNamespace(x=i/22,y=.5) for i in range(21)]
+            packet=preview(cv2,np.zeros((480,640,3),dtype=np.uint8),[hand])
+            assert packet.startswith("FRAME 1 /9j/")
             say("Model ready")
             return
-        for index in (0,1,2):
-            cam=cv2.VideoCapture(index)
-            if cam.isOpened():break
-            cam.release()
+        cam,first=open_camera(cv2)
         try:
-            if not cam.isOpened():
-                raise OSError("Camera unavailable")
-            cam.set(cv2.CAP_PROP_FRAME_WIDTH,640)
-            cam.set(cv2.CAP_PROP_FRAME_HEIGHT,480)
-            cam.set(cv2.CAP_PROP_BUFFERSIZE,1)
+            next_preview=0
+            show_preview="--preview" in sys.argv
             from orb_hands import OrbHands
             tracker=OrbHands() if "--orb" in sys.argv else None
             from hand_mouse import HandMouse,AutoHands
@@ -88,8 +127,11 @@ def camera(test=False):
             ready=False
             while True:
                 start=time.monotonic()
-                ok,frame=cam.read()
-                if not ok:
+                if first is not None:
+                    ok,frame,first=True,first,None
+                else:
+                    ok,frame=cam.read()
+                if not ok or frame is None or not frame.size:
                     failures+=1
                     if failures>10:
                         raise OSError("Camera stopped")
@@ -106,6 +148,10 @@ def camera(test=False):
                 stamp=time.monotonic()
                 result=model.detect_for_video(image,int(1000*stamp))
                 hands=result.hand_landmarks
+                if show_preview and stamp>=next_preview:
+                    packet=preview(cv2,frame,hands)
+                    if packet:say(packet)
+                    next_preview=stamp+.08
                 if tracker is not None:
                     event=tracker.update((label[0].category_name,[(p.x,p.y) for p in hand])
                                          for label, hand in zip(result.handedness,hands) if label)

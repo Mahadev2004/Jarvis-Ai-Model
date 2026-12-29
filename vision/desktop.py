@@ -162,6 +162,7 @@ class Stage(QWidget):
         self.wall = None
         self.control.move(w-72,23)
         self.air.move(w-126,23)
+        self.air.preview.place()
         self.results.move((w-134)//2,h-70)
         self.dismiss_result.move(w-118,84)
         self.media.setGeometry(24,82,max(1,w-48),max(1,h-105))

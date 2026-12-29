@@ -10,6 +10,7 @@ from PyQt6.QtCore import QTimer
 from PyQt6.QtCore import QProcess, QStandardPaths, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QPainter, QPen
 from PyQt6.QtWidgets import QApplication, QPushButton
+from air_preview import CameraPreview
 from air_actions import shortcut, screenshot
 from air_camera import PYTHON, ENV
 from swipes import ACTIONS
@@ -24,6 +25,10 @@ class AirButton(QPushButton):
     def __init__(self,stage):
         super().__init__(stage)
         self.stage=stage
+        self.preview=CameraPreview(stage)
+        self.timeout=QTimer(self)
+        self.timeout.setSingleShot(True)
+        self.timeout.timeout.connect(self.stalled)
         self.proc=None
         self.active=self.busy=self.practice=self.saving=False
         self.failure=""
@@ -93,6 +98,16 @@ class AirButton(QPushButton):
         self.pointer=None
         self.mouse=self.automatic=False
 
+    def error(self,text):
+        self.preview.message(text,failed=True)
+        self.stage.notice(text)
+
+    def stalled(self):
+        text=("Camera stopped responding. Close other camera apps, check Windows camera access and retry."
+              if self.active or self.opening else "Gesture setup timed out. Check your internet and retry.")
+        self.stop()
+        self.error(text)
+
     def start(self,practice=False,orbit=False,mouse=None):
         if self.proc is not None:
             return
@@ -101,12 +116,14 @@ class AirButton(QPushButton):
             return
         self.automatic=mouse is None and not orbit
         mouse=self.automatic or bool(mouse)
-        if mouse and self.blocked():return
+        if self.blocked():
+            self.stage.notice("Unlock JARVIS and close any open dialog to start the camera")
+            return
         self.mouse=mouse
         if mouse and not practice:
             try:import win32api
             except ImportError:
-                self.stage.notice("Windows mouse controls unavailable")
+                self.error("Windows mouse controls unavailable. Run Start-JARVIS.cmd setup to repair.")
                 self.mouse=False
                 return
             self.pointer=Pointer(win32api)
@@ -121,7 +138,11 @@ class AirButton(QPushButton):
 
     def spawn(self,setup):
         proc=self.proc=QProcess(self)
-        self.stage.notice("Preparing gesture controls…" if setup else "Starting camera…")
+        self.opening=False
+        text="Installing gesture tools… First use may take a few minutes." if setup else "Starting camera…"
+        self.preview.message(text)
+        self.stage.notice(text)
+        self.timeout.start(480000 if setup else 100000)
         proc.setStandardErrorFile(QProcess.nullDevice())
         proc.readyReadStandardOutput.connect(lambda:self.read(proc))
         proc.finished.connect(lambda code,status:self.finished(proc,setup,code))
@@ -129,7 +150,7 @@ class AirButton(QPushButton):
             if err==QProcess.ProcessError.FailedToStart else None)
         flags=["--orb"] if self.orbit else ["--auto"] if self.automatic else ["--mouse"] if self.mouse else []
         proc.start(sys.executable if setup else str(PYTHON),
-                   ["-I","-X","utf8",WORKER]+(["--prepare"] if setup else ["--watch-parent"]+flags))
+                   ["-I","-X","utf8",WORKER]+(["--prepare"] if setup else ["--watch-parent","--preview"]+flags))
 
     def read(self,proc):
         while self.proc is proc and proc.canReadLine():
@@ -137,7 +158,16 @@ class AirButton(QPushButton):
             if not line.startswith("AIR "):
                 continue
             msg=line[4:]
+            if msg.startswith("FRAME "):
+                mode=("Practice" if self.practice else "Core" if self.orbit else "Auto" if self.automatic
+                      else "Mouse" if self.mouse else "Swipes")
+                if self.active and self.preview.frame(msg,mode):
+                    self.timeout.start(8000)
+                continue
+            if self.active and not self.blocked():
+                self.preview.event_label(msg)
             if msg=="READY":
+                self.timeout.start(8000)
                 self.active=True
                 self.busy=False
                 self.refresh()
@@ -178,6 +208,10 @@ class AirButton(QPushButton):
             elif msg.startswith("ERROR "):
                 self.failure=msg[6:]
             elif msg!="INSTALLED":
+                if msg.startswith("Trying camera"):
+                    self.opening=True
+                    self.timeout.start(15000)
+                if self.busy:self.preview.message(msg)
                 self.stage.notice(msg)
 
     def perform(self,action):
@@ -211,6 +245,8 @@ class AirButton(QPushButton):
         if self.proc is not proc:
             return
         self.read(proc)
+        if self.proc is not proc:return
+        self.timeout.stop()
         self.proc=None
         proc.deleteLater()
         if setup and code==0:
@@ -219,10 +255,19 @@ class AirButton(QPushButton):
         self.release_mouse()
         self.active=self.busy=False
         self.refresh()
-        self.stage.notice("Camera setup failed · check internet and retry" if setup else
-                          "Camera unavailable · check permissions or close other camera apps")
+        if setup or self.failure in ("URLError","HTTPError","TimeoutError","ValueError"):
+            self.error("Setup failed. Check internet access and retry the camera button.")
+        elif self.opening:
+            self.error("Close other camera apps. In Windows Settings → Privacy & security → Camera, allow desktop apps. Then retry.")
+        else:
+            if self.failure in ("ImportError","ModuleNotFoundError"):
+                try:(ENV/"ready").unlink(missing_ok=True)
+                except OSError:pass
+            self.error("Gesture worker failed ("+(self.failure or str(code))+"). Click the camera to retry.")
 
     def stop(self):
+        self.timeout.stop()
+        self.preview.clear()
         self.release_mouse()
         proc,self.proc=self.proc,None
         self.active=self.busy=self.practice=False
