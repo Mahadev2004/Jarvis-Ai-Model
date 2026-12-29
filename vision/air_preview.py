@@ -83,7 +83,7 @@ class CameraPreview(QWidget):
         if self.image.isNull():
             p.drawText(12,12,self.width()-24,26,center,"Camera unavailable" if self.failed else "Gesture camera")
             p.setPen(QColor("#eef2ff"))
-            p.drawText(self.rect().adjusted(12,38,-12,-12),center | Qt.TextFlag.TextWordWrap,self.status)
+            p.drawText(self.rect().adjusted(12,38,-12,-12),int(center) | int(Qt.TextFlag.TextWordWrap),self.status)
         else:
             box = self.rect().adjusted(6,6,-6,-32)
             size = self.image.size().scaled(box.size(),Qt.AspectRatioMode.KeepAspectRatio)

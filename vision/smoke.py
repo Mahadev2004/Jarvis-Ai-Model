@@ -58,8 +58,7 @@ def check():
             stage.air.perform("screenshot")
             assert stage.note == "Practice · screenshot"
             stage.air.stop()
-            from unittest.mock import Mock
-            with patch.object(stage.air,"spawn") as spawn:
+            with patch("air_button.QProcess") as spawn:
                 import base64
                 from PyQt6.QtCore import QBuffer, QIODevice
                 from PyQt6.QtGui import QImage
@@ -73,9 +72,7 @@ def check():
                 stage.log("You: Jarvis, practice hand mouse.")
                 spawn.assert_called_once()
                 assert stage.air.automatic and stage.air.mouse and stage.air.practice
-                worker=Mock()
-                stage.air.proc=worker
-                view.message("Starting camera…")
+                worker=spawn.return_value
                 img=QImage(128,96,QImage.Format.Format_RGB32)
                 img.fill(0xff345678)
                 buf=QBuffer()
