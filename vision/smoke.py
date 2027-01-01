@@ -79,8 +79,10 @@ def check():
                 buf.open(QIODevice.OpenModeFlag.WriteOnly)
                 assert img.save(buf,"JPEG")
                 packet=b"AIR FRAME 1 "+base64.b64encode(bytes(buf.data()))
-                worker.canReadLine.side_effect=[True]*4+[False]
-                worker.readLine.side_effect=[b"AIR READY",packet,b"AIR MOVE 0.2 0.3",b"AIR DOWN"]
+                worker.readAllStandardOutput.side_effect=[b"AIR READY\r\n"+packet[:10],
+                    packet[10:]+b"\r\nAIR MOVE 0.2 0.3\nAIR DOWN\n"]
+                stage.air.read(worker)
+                assert view.image.isNull()
                 stage.air.read(worker)
                 assert stage.note=="Practice · DOWN" and stage.air.pointer is None
                 assert view.image.width()==128 and view.action=="Pinch held"

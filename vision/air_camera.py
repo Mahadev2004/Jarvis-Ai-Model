@@ -131,6 +131,7 @@ def load_model():
 
 
 def camera(test=False):
+    say("Loading camera driver…")
     import cv2
     import numpy as np
     from concurrent.futures import ThreadPoolExecutor
@@ -247,10 +248,23 @@ if __name__=="__main__":
             prepare()
             say("INSTALLED")
         else:
-            if "--watch-parent" in sys.argv:
+            say("BOOT")
+            if "--parent" in sys.argv and os.name=="nt":
+                # Wait on a Windows process handle instead of holding a blocking
+                # stdin read across native camera-library initialization.
+                import ctypes
                 import threading
+                from ctypes import wintypes
+                kernel=ctypes.WinDLL("kernel32",use_last_error=True)
+                kernel.OpenProcess.argtypes=[wintypes.DWORD,wintypes.BOOL,wintypes.DWORD]
+                kernel.OpenProcess.restype=wintypes.HANDLE
+                kernel.WaitForSingleObject.argtypes=[wintypes.HANDLE,wintypes.DWORD]
+                kernel.WaitForSingleObject.restype=wintypes.DWORD
+                handle=kernel.OpenProcess(0x100000,False,int(sys.argv[sys.argv.index("--parent")+1]))
+                if not handle:
+                    raise ctypes.WinError(ctypes.get_last_error())
                 def watch():
-                    sys.stdin.buffer.read()
+                    kernel.WaitForSingleObject(handle,0xffffffff)
                     os._exit(0)
                 threading.Thread(target=watch,daemon=True).start()
             camera("--test" in sys.argv)

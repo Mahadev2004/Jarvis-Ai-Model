@@ -1,6 +1,7 @@
 """Desktop gesture toggle. Camera inference runs independently of Qt and voice."""
 from pathlib import Path
 import sys
+import os
 import glass
 from PyQt6.QtCore import QRectF
 import threading
@@ -169,13 +170,18 @@ class AirButton(QPushButton):
         self.spawn(needs_setup)
 
     def spawn(self,setup):
+        self.partial=b""
         proc=self.proc=QProcess(self)
         self.opening=False
         text="Installing gesture tools… First use may take a few minutes." if setup else "Starting camera…"
         self.preview.message(text)
         self.stage.notice(text)
         self.timeout.start(480000 if setup else 100000)
-        proc.setStandardErrorFile(QProcess.nullDevice())
+        proc.setStandardInputFile(QProcess.nullDevice())
+        if self.simulate:
+            proc.setProcessChannelMode(QProcess.ProcessChannelMode.ForwardedErrorChannel)
+        else:
+            proc.setStandardErrorFile(QProcess.nullDevice())
         proc.readyReadStandardOutput.connect(lambda:self.read(proc))
         proc.finished.connect(lambda code,status:self.finished(proc,setup,code))
         proc.errorOccurred.connect(lambda err:self.finished(proc,setup,1)
@@ -185,14 +191,23 @@ class AirButton(QPushButton):
         if self.simulate:flags.append("--simulate")
         launcher=Path(sys.executable).with_name("python.exe")
         proc.start(str(launcher if setup else PYTHON),
-                   ["-I","-X","utf8",WORKER]+(["--prepare"] if setup else ["--watch-parent","--preview"]+flags))
+                   ["-I","-X","utf8",WORKER]+(["--prepare"] if setup else ["--parent",str(os.getpid()),"--preview"]+flags))
 
     def read(self,proc):
-        while self.proc is proc and proc.canReadLine():
-            line=bytes(proc.readLine()).decode("utf8","replace").strip()
+        if self.proc is not proc:return
+        lines=(self.partial+bytes(proc.readAllStandardOutput())).split(b"\n")
+        self.partial=lines.pop()
+        if len(self.partial)>160000:self.partial=b""
+        for raw in lines:
+            if self.proc is not proc:return
+            line=raw.decode("utf8","replace").strip()
             if not line.startswith("AIR "):
                 continue
             msg=line[4:]
+            if msg=="BOOT":
+                self.timeout.start(20000)
+                self.preview.message("Camera process connected…")
+                continue
             if msg.startswith("TRY "):
                 _,slot,index,backend=msg.split()
                 self.slot=int(slot)
