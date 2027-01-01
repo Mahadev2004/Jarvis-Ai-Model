@@ -93,6 +93,30 @@ def check():
                 stage.log("You: Jarvis, start hand gestures.")
                 assert stage.air.automatic and stage.air.pointer is not None
                 stage.air.stop()
+            if os.getenv("GITHUB_ACTIONS")=="true":
+                # Exercise the real process pipe, JPEG, OpenCV and MediaPipe, without a webcam.
+                stage.air.simulate=True
+                stage.air.start(practice=True)
+                for _ in range(250):
+                    QTest.qWait(100)
+                    if stage.air.active and view.mode=="Practice" and not view.image.isNull():break
+                assert stage.air.active and view.mode=="Practice", (stage.note,view.status,stage.air.failure)
+                assert view.image.width()==256 and view.isVisible()
+                stage.air.stop()
+                stage.air.simulate=False
+                assert view.isHidden()
+                from camera_check import Check
+                check=Check()
+                check.show()
+                check.air.simulate=True
+                check.toggle()
+                for _ in range(150):
+                    QTest.qWait(100)
+                    if check.air.active and check.air.preview.mode=="Practice":break
+                check.refresh()
+                assert "Video: Connected" in check.state.text() and check.air.pointer is None
+                check.close()
+                assert check.air.proc is None
         for mode in ["wave", "face", "orb", "wave"]:
             stage.choose(mode)
             ui._app.processEvents()

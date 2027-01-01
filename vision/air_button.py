@@ -12,7 +12,7 @@ from PyQt6.QtGui import QColor, QPainter, QPen
 from PyQt6.QtWidgets import QApplication, QPushButton
 from air_preview import CameraPreview
 from air_actions import shortcut, screenshot
-from air_camera import PYTHON, ENV
+from air_camera import PYTHON, ENV, sources
 from swipes import ACTIONS
 
 VALID={a for m in ACTIONS.values() for a in m.values()}
@@ -36,6 +36,10 @@ class AirButton(QPushButton):
         self.mouse=self.automatic=False
         self.pointer=None
         self.last_frame=0
+        self.simulate=False
+        self.slot=-1
+        self.source="Camera"
+        self.model_status=""
         self.guard=QTimer(self)
         self.guard.timeout.connect(self.watch_mouse)
         self.setFixedSize(44,44)
@@ -102,7 +106,26 @@ class AirButton(QPushButton):
         self.preview.message(text,failed=True)
         self.stage.notice(text)
 
+    def retry_source(self):
+        if self.slot<0 or self.slot+1>=len(list(sources(self.preferred))):
+            return False
+        self.timeout.stop()
+        proc,self.proc=self.proc,None
+        if proc is not None:
+            proc.kill()
+            proc.waitForFinished(1000)
+            proc.deleteLater()
+        if self.pointer:self.pointer.release()
+        self.slot+=1
+        self.active=False
+        self.busy=True
+        self.failure=""
+        self.refresh()
+        self.spawn(False)
+        return True
+
     def stalled(self):
+        if self.opening and self.retry_source():return
         text=("Camera stopped responding. Close other camera apps, check Windows camera access and retry."
               if self.active or self.opening else "Gesture setup timed out. Check your internet and retry.")
         self.stop()
@@ -128,6 +151,15 @@ class AirButton(QPushButton):
                 return
             self.pointer=Pointer(win32api)
             self.guard.start(80)
+        self.slot=-1
+        try:
+            from memory.config_manager import load_api_keys
+            self.preferred=max(0,int(load_api_keys().get("camera_index",0)))
+        except Exception:
+            self.preferred=0
+        # Hand the device over when the ordinary Live stream is still running.
+        if getattr(self.stage,"media",None) is not None and self.stage.media.currentIndex()==1:
+            self.stage.win.stop_camera_stream()
         self.orbit=orbit
         self.practice=practice
         self.busy=True
@@ -149,7 +181,10 @@ class AirButton(QPushButton):
         proc.errorOccurred.connect(lambda err:self.finished(proc,setup,1)
             if err==QProcess.ProcessError.FailedToStart else None)
         flags=["--orb"] if self.orbit else ["--auto"] if self.automatic else ["--mouse"] if self.mouse else []
-        proc.start(sys.executable if setup else str(PYTHON),
+        flags+=["--source",str(self.preferred),str(max(0,self.slot))]
+        if self.simulate:flags.append("--simulate")
+        launcher=Path(sys.executable).with_name("python.exe")
+        proc.start(str(launcher if setup else PYTHON),
                    ["-I","-X","utf8",WORKER]+(["--prepare"] if setup else ["--watch-parent","--preview"]+flags))
 
     def read(self,proc):
@@ -158,15 +193,36 @@ class AirButton(QPushButton):
             if not line.startswith("AIR "):
                 continue
             msg=line[4:]
+            if msg.startswith("TRY "):
+                _,slot,index,backend=msg.split()
+                self.slot=int(slot)
+                self.source=f"Camera {int(index)+1} · {backend}"
+                self.opening=True
+                self.preview.message(self.source+" · waiting for live video…")
+                self.timeout.start(8500)
+                continue
+            if msg=="LOADING":
+                self.model_status="Loading gestures"
+                self.timeout.start(8000)
+                continue
+            if msg.startswith("MODEL_ERROR "):
+                self.model_status="Tracking offline"
+                self.stage.notice("Preview only · "+msg.split()[1]+" · run Camera-Check.cmd")
+                if msg.split()[1] in ("ImportError","ModuleNotFoundError"):
+                    try:(ENV/"ready").unlink(missing_ok=True)
+                    except OSError:pass
+                continue
             if msg.startswith("FRAME "):
                 mode=("Practice" if self.practice else "Core" if self.orbit else "Auto" if self.automatic
                       else "Mouse" if self.mouse else "Swipes")
-                if self.active and self.preview.frame(msg,mode):
+                if self.preview.frame(msg,mode if self.active else "Video"):
+                    if not self.active:self.preview.status=self.model_status
                     self.timeout.start(8000)
                 continue
             if self.active and not self.blocked():
                 self.preview.event_label(msg)
             if msg=="READY":
+                self.model_status=""
                 self.timeout.start(8000)
                 self.active=True
                 self.busy=False
@@ -211,7 +267,7 @@ class AirButton(QPushButton):
                 if msg.startswith("Trying camera"):
                     self.opening=True
                     self.timeout.start(15000)
-                if self.busy:self.preview.message(msg)
+                if self.busy and self.preview.image.isNull():self.preview.message(msg)
                 self.stage.notice(msg)
 
     def perform(self,action):
@@ -249,6 +305,7 @@ class AirButton(QPushButton):
         self.timeout.stop()
         self.proc=None
         proc.deleteLater()
+        if self.failure in ("BlankFeed","FrozenFeed") and self.retry_source():return
         if setup and code==0:
             self.spawn(False)
             return
@@ -257,6 +314,8 @@ class AirButton(QPushButton):
         self.refresh()
         if setup or self.failure in ("URLError","HTTPError","TimeoutError","ValueError"):
             self.error("Setup failed. Check internet access and retry the camera button.")
+        elif self.failure in ("BlankFeed","FrozenFeed"):
+            self.error("Blank or frozen video. Close the voice camera, open the webcam shutter and run Camera-Check.cmd.")
         elif self.opening:
             self.error("Close other camera apps. In Windows Settings → Privacy & security → Camera, allow desktop apps. Then retry.")
         else:

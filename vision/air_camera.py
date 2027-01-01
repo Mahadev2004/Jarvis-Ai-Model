@@ -53,26 +53,52 @@ def prepare():
         marker.touch()
 
 
-def open_camera(cv2):
-    # Some virtual cameras open successfully but never return an image.
-    backends = [cv2.CAP_DSHOW, cv2.CAP_ANY] if os.name == "nt" else [cv2.CAP_ANY]
-    for index in range(3):
-        for backend in backends:
-            say(f"Trying camera {index + 1}…")
-            cam = cv2.VideoCapture(index, backend)
-            try:
-                if cam.isOpened():
-                    cam.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
-                    cam.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
-                    cam.set(cv2.CAP_PROP_BUFFERSIZE, 1)
-                    for _ in range(3):
-                        ok, frame = cam.read()
-                        if ok and frame is not None and frame.size:
-                            return cam, frame
-            except cv2.error:
-                pass
-            cam.release()
-    raise OSError("Camera unavailable")
+def sources(preferred=0):
+    # DirectShow numbering is the one used by JARVIS Live. Try the native
+    # stream format before another backend, never renegotiate a running stream.
+    for index in dict.fromkeys((preferred, 0, 1, 2)):
+        for backend in (("DSHOW", "MSMF") if os.name == "nt" else ("ANY",)):
+            yield index, backend
+
+
+def usable(frame):
+    if frame is None or not frame.size:
+        return False
+    sample = frame[::12, ::12]
+    return float(sample.max()) > 10 and float(sample.std()) > 1.5
+
+
+def open_camera(cv2, preferred=0, start=0):
+    blank = False
+    for slot, (index, backend) in enumerate(sources(preferred)):
+        if slot < start:
+            continue
+        say(f"TRY {slot} {index} {backend}")
+        cam = None
+        keep = False
+        try:
+            cam = cv2.VideoCapture(index, getattr(cv2, "CAP_"+backend))
+            if not cam.isOpened():
+                continue
+            deadline = time.monotonic()+3
+            previous = None
+            while time.monotonic() < deadline:
+                ok, frame = cam.read()
+                if ok and usable(frame):
+                    sample = frame[::12, ::12].tobytes()
+                    if previous is not None and previous != sample:
+                        keep = True
+                        return cam, frame
+                    previous = sample
+                if ok:
+                    blank = True
+                time.sleep(.045)
+        except cv2.error:
+            pass
+        finally:
+            if cam is not None and not keep:
+                cam.release()
+    raise OSError("BlankFeed" if blank else "CameraUnavailable")
 
 
 def preview(cv2, frame, hands):
@@ -93,19 +119,25 @@ def preview(cv2, frame, hands):
         return f"FRAME {len(hands)} " + base64.b64encode(data).decode("ascii")
 
 
-def camera(test=False):
-    import cv2
+def load_model():
     import mediapipe as mp
-    import numpy as np
-    cv2.setNumThreads(1)
     vision=mp.tasks.vision
     options=vision.HandLandmarkerOptions(
         base_options=mp.tasks.BaseOptions(model_asset_buffer=get_model()),
         running_mode=vision.RunningMode.VIDEO,num_hands=2,
         min_hand_detection_confidence=.65,min_hand_presence_confidence=.65,
         min_tracking_confidence=.65)
-    with vision.HandLandmarker.create_from_options(options) as model:
-        if test:
+    return mp, vision.HandLandmarker.create_from_options(options)
+
+
+def camera(test=False):
+    import cv2
+    import numpy as np
+    from concurrent.futures import ThreadPoolExecutor
+    cv2.setNumThreads(1)
+    if test:
+        mp,model=load_model()
+        with model:
             image=mp.Image(image_format=mp.ImageFormat.SRGB,data=np.zeros((320,480,3),dtype=np.uint8))
             assert not model.detect_for_video(image,1).hand_landmarks
             from types import SimpleNamespace
@@ -114,8 +146,20 @@ def camera(test=False):
             assert packet.startswith("FRAME 1 /9j/")
             say("Model ready")
             return
-        cam,first=open_camera(cv2)
+    demo = "--simulate" in sys.argv
+    if demo:
+        cam=None
+        first=np.random.default_rng(42).integers(0,256,(480,640,3),dtype=np.uint8)
+    else:
+        preferred,start=map(int,sys.argv[sys.argv.index("--source")+1:][:2]) if "--source" in sys.argv else (0,0)
+        cam,first=open_camera(cv2,preferred,start)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        model=None
         try:
+            say("LOADING")
+            future=pool.submit(load_model)
+            last_sample=None
+            last_change=time.monotonic()
             next_preview=0
             show_preview="--preview" in sys.argv
             from orb_hands import OrbHands
@@ -127,26 +171,46 @@ def camera(test=False):
             ready=False
             while True:
                 start=time.monotonic()
-                if first is not None:
+                if demo:
+                    ok,frame=True,first
+                elif first is not None:
                     ok,frame,first=True,first,None
                 else:
                     ok,frame=cam.read()
-                if not ok or frame is None or not frame.size:
+                if not ok or not usable(frame):
                     failures+=1
                     if failures>10:
-                        raise OSError("Camera stopped")
+                        raise OSError("BlankFeed")
                     time.sleep(.1)
                     continue
                 failures=0
-                if not ready:
-                    say("READY")
-                    ready=True
+                sample_bytes=frame[::12,::12].tobytes()
+                if sample_bytes!=last_sample:
+                    last_change=start
+                    last_sample=sample_bytes
+                elif not demo and start-last_change>3:
+                    raise OSError("FrozenFeed")
                 h,w=frame.shape[:2]
                 if w>480:
                     frame=cv2.resize(frame,(480,round(h*480/w)),interpolation=cv2.INTER_AREA)
+                if future is not None and future.done():
+                    try:
+                        mp,model=future.result()
+                    except Exception as exc:
+                        say("MODEL_ERROR "+type(exc).__name__)
+                    future=None
+                if model is None:
+                    if show_preview:
+                        packet=preview(cv2,frame,[])
+                        if packet:say(packet)
+                    time.sleep(.09)
+                    continue
                 image=mp.Image(image_format=mp.ImageFormat.SRGB,data=cv2.cvtColor(frame,cv2.COLOR_BGR2RGB))
                 stamp=time.monotonic()
                 result=model.detect_for_video(image,int(1000*stamp))
+                if not ready:
+                    say("READY")
+                    ready=True
                 hands=result.hand_landmarks
                 if show_preview and stamp>=next_preview:
                     packet=preview(cv2,frame,hands)
@@ -173,7 +237,8 @@ def camera(test=False):
                     say("DO "+action)
                 time.sleep(max(0,1/16-(time.monotonic()-start)))
         finally:
-            cam.release()
+            if cam is not None:cam.release()
+            if model is not None:model.close()
 
 
 if __name__=="__main__":
@@ -190,5 +255,5 @@ if __name__=="__main__":
                 threading.Thread(target=watch,daemon=True).start()
             camera("--test" in sys.argv)
     except Exception as error:
-        say("ERROR "+type(error).__name__)
+        say("ERROR "+(str(error) if str(error) in ("BlankFeed","CameraUnavailable","FrozenFeed") else type(error).__name__))
         raise

@@ -228,16 +228,27 @@ class AutomaticGestureTests(unittest.TestCase):
         for _ in range(5):self.assertIsNone(self.frame(pts))
 
 
+class Sample:
+    size=100
+    def __init__(self,value):self.value=value
+    def __getitem__(self,key):return self
+    def max(self):return self.value
+    def std(self):return self.value/2
+    def tobytes(self):return bytes([self.value])
+
+
 class CameraTests(unittest.TestCase):
     def test_camera_with_no_frames_is_released(self):
         from vision.air_camera import open_camera
         cv = Mock()
         dead, live = Mock(), Mock()
-        dead.read.return_value = (False, None)
-        frame = Mock(size=20)
-        live.read.return_value = (True, frame)
+        dead.isOpened.return_value = False
+        frame=Sample(90)
+        live.read.side_effect=[(True,Sample(0)),(True,Sample(91)),(True,frame)]
         cv.VideoCapture.side_effect = [dead, live]
-        self.assertEqual(open_camera(cv), (live, frame))
+        self.assertEqual(open_camera(cv,4), (live, frame))
+        self.assertEqual(cv.VideoCapture.call_args_list[0].args[0],4)
+        self.assertEqual(live.read.call_count,3)
         dead.release.assert_called_once()
         live.release.assert_not_called()
 
@@ -248,3 +259,15 @@ class CameraTests(unittest.TestCase):
         with self.assertRaises(OSError):
             open_camera(cv)
         self.assertEqual(cv.VideoCapture.call_count, cv.VideoCapture.return_value.release.call_count)
+
+    def test_reject_blank_and_frozen(self):
+        from unittest.mock import patch
+        from vision.air_camera import open_camera
+        cv=Mock()
+        cv.error=RuntimeError
+        frame=Sample(90)
+        with patch("vision.air_camera.time.monotonic",side_effect=range(200)), patch("vision.air_camera.time.sleep"):
+            for sample in (Sample(0),frame):
+                cv.VideoCapture.return_value.read.return_value=(True,sample)
+                with self.assertRaisesRegex(OSError,"BlankFeed"):
+                    open_camera(cv)
