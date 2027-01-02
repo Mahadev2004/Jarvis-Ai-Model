@@ -170,6 +170,11 @@ def repair_pin(force=False):
             if not force:
                 continue
         else:
+            # IPersistFile.Load opens the old property store read-only. Build
+            # a separate link so the original stays intact until verification.
+            link = pythoncom.CoCreateInstance(shell.CLSID_ShellLink,None,
+                                             pythoncom.CLSCTX_INPROC_SERVER,shell.IID_IShellLink)
+            link.SetDescription("JARVIS AI Assistant")
             link.SetPath(str(target))
             link.SetArguments(args)
             link.SetWorkingDirectory(str(ROOT))
