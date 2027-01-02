@@ -29,7 +29,7 @@ def control(kind,data):
     elif kind=="tap":
         win32api.mouse_event(2,0,0)
         win32api.mouse_event(4,0,0)
-    elif kind=="scroll":win32api.mouse_event(2048,0,0,int(y))
+    elif kind=="scroll":win32api.mouse_event(2048,0,0,120*int(y))
     elif kind=="lock":
         import ctypes
         ctypes.windll.user32.LockWorkStation()
@@ -50,7 +50,7 @@ class Panel(QDialog):
         super().__init__(stage)
         self.stage=stage
         self.ex=stage.phone.exchange
-        self.cam=self.audio=None
+        self.cam=self.audio=self.source=None
         self.last=self.last_sent=self.last_image=0
         self.setWindowTitle("JARVIS Link · shared devices")
         self.setAcceptDrops(True)
@@ -65,10 +65,14 @@ class Panel(QDialog):
         for i,(k,label) in enumerate([("files","Receive files"),("clip","Manual clipboard"),("media","Media & lock"),
                                      ("camera","Phone camera"),("screen","Phone screen"),("mic","Phone mic to speakers"),
                                      ("desktop","Share desktop"),("webcam","Share webcam"),("control","Remote input"),
-                                     ("ollama","Local Ollama")]):
+                                     ("ollama","Local Ollama"),("listen","Share laptop mic")]):
             box=self.boxes[k]=QCheckBox(label)
             grid.addWidget(box,i//3,i%3)
             box.toggled.connect(lambda enabled,key=k:self.toggle(key,enabled))
+        self.watch=QCheckBox("Notify paired phone on Windows unlock · until disabled or unpaired")
+        self.watch.setVisible(os.name=="nt")
+        self.watch.clicked.connect(lambda on:self.perform(lambda:self.ex.link.watch_unlocks(on)))
+        layout.addWidget(self.watch)
         self.preview=QLabel("Drop files here to offer them to your phone")
         self.preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.preview.setFixedHeight(170)
@@ -120,6 +124,18 @@ class Panel(QDialog):
                     cam,self.cam=self.cam,None
                     cam.stop()
                     cam.deleteLater()
+            if key=="listen":
+                if on:
+                    import sounddevice
+                    samples=self.ex.samples
+                    def capture(data,frames,timing,status):
+                        try:samples.put_nowait((time.monotonic(),bytes(data)))
+                        except queue.Full:pass
+                    self.source=sounddevice.RawInputStream(samplerate=16000,channels=1,dtype="int16",blocksize=2400,callback=capture)
+                    self.source.start()
+                elif self.source:
+                    self.source.close()
+                    self.source=None
             if key=="mic":
                 if on:
                     import sounddevice
@@ -199,6 +215,8 @@ class Panel(QDialog):
         if not self.isVisible():return
         ex=self.ex
         now=time.monotonic()
+        self.watch.setChecked(ex.link.watch)
+        self.watch.setEnabled(bool(ex.link.credential) and not ex.link.locked())
         if ex.link.locked() or not ex.link.credential:ex.stop()
         for k,b in self.boxes.items():
             if b.isChecked() and not ex.active(k):b.setChecked(False)

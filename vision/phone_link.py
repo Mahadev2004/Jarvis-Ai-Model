@@ -26,7 +26,12 @@ def digest(value):
 class Link:
     def __init__(self,folder,locked,notify):
         self.file=Path(folder)/"jarvis-companion.sha256"
-        self.locked,self.notify=locked,notify
+        self.session_locked=False
+        self.locked=lambda:self.session_locked or locked()
+        self.notify=notify
+        self.unlock_stamp=None
+        self.watch_file=Path(folder)/"link-unlock-alerts"
+        self.watch=self.watch_file.is_file()
         self.lock=threading.RLock()
         self.credential=self.file.read_text().strip() if self.file.exists() else ""
         self.exchange=Exchange(self)
@@ -41,8 +46,23 @@ class Link:
         self.session=secrets.token_hex(8)
         self.ready=lambda:False
 
+    def watch_unlocks(self,enable):
+        with self.lock:
+            if enable and self.credential:
+                self.watch_file.touch()
+                self.watch=True
+            else:
+                self.watch_file.unlink(missing_ok=True)
+                self.watch=False
+                self.unlock_stamp=None
+
+    def unlocked(self):
+        with self.lock:
+            if self.credential and self.watch:self.unlock_stamp=int(time.time())
+
     def forget(self):
         with self.lock:
+            self.watch_unlocks(False)
             self.exchange.reset()
             self.file.unlink(missing_ok=True)
             self.credential=""
@@ -69,6 +89,7 @@ class Link:
             tmp=self.file.with_suffix('.new')
             tmp.write_text(digest(token))
             tmp.chmod(0o600)
+            self.watch_unlocks(False)
             tmp.replace(self.file)
             self.exchange.reset()
             self.credential=digest(token)
@@ -158,6 +179,9 @@ class Link:
                     if body.get("session")!=self.session:after=0
                     data={"session":self.session,"ready":bool(self.ready()),"tasks":[v for t,v in self.tasks if now-t<45],
                           "replies":[{"id":i,"text":s} for i,t,s in self.replies if i>after and now-t<120] if body.get("visible") is True else []}
+                    if self.watch and self.unlock_stamp:
+                        data["tasks"].append({"action":"unlock_alert","time":self.unlock_stamp})
+                        self.unlock_stamp=None
                     self.tasks.clear()
                     return data
                 if op=="inbox":

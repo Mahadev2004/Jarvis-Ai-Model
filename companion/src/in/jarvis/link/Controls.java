@@ -62,8 +62,8 @@ final class Controls {
         }).show();
     }
     void vision(){
-        String[] labels={"Phone camera → laptop","Microphone → laptop","Phone screen → laptop","View laptop screen & touchpad","View laptop webcam","Read document text","Stop phone screen sharing"};
-        String[] actions={"camera","mic","screen","desktop","webcam"};
+        String[] labels={"Phone camera → laptop","Microphone → laptop","Phone screen → laptop","View laptop screen & touchpad","View laptop webcam","Read document text","Stop phone screen sharing","Listen to laptop mic"};
+        String[] actions={"camera","mic","screen","desktop","webcam","","","listen"};
         new AlertDialog.Builder(h).setTitle("Vision · enable access in laptop F8").setItems(labels,(d,n)->{
             if(n==6){h.stopService(new Intent(h,Projection.class));return;}
             if(n==5){h.startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*"),36);return;}

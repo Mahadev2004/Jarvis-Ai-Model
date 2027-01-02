@@ -17,7 +17,7 @@ from fastapi import HTTPException
 
 LIMIT = 196608
 MAX = 1024**3
-OPS = {"webcam_request","ollama","offer","push","finish","catalog","pull","clip","paste","display","stream","input","health"}
+OPS = {"listen","webcam_request","ollama","offer","push","finish","catalog","pull","clip","paste","display","stream","input","health"}
 MEDIA = {"play","next","previous","louder","quieter","mute","lock","ring"}
 STREAMS = {"camera","screen","mic"}
 INPUT = {"move","tap","scroll","text","enter","backspace"}
@@ -60,6 +60,7 @@ class Exchange:
         for _,_,part in getattr(self,"uploads",{}).values():
             try:part.unlink(missing_ok=True)
             except OSError:pass
+        self.samples=queue.Queue(5)
         self.requested=0
         self.grants={}
         self.frames={}
@@ -76,6 +77,7 @@ class Exchange:
             self.grants[feature]=time.monotonic()+600 if enable else 0
             if not enable:
                 self.frames.pop(feature,None)
+                if feature=="listen":self.samples=queue.Queue(5)
                 if feature=="clip":
                     self.clip=self.received=""
 
@@ -98,6 +100,12 @@ class Exchange:
             return ident
 
     def dispatch(self,op,b):
+        if op=="listen":
+            if not self.active("listen"):reject(403)
+            while True:
+                try:stamp,pcm=self.samples.get_nowait()
+                except queue.Empty:return {"data":""}
+                if time.monotonic()-stamp<.7:return {"data":base64.b64encode(pcm).decode()}
         if op=="webcam_request":
             if not self.active("webcam"):
                 if self.requested and time.monotonic()-self.requested<45:reject(429)
@@ -212,6 +220,7 @@ class Exchange:
 
     def stop(self):
         with self.link.lock:
+            self.samples=queue.Queue(5)
             self.grants.clear()
             self.frames.clear()
             self.outgoing.clear()

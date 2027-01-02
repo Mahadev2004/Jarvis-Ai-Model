@@ -106,6 +106,19 @@ def check():
         stage.link_controls()
         ui._app.processEvents()
         assert stage.sharing.isVisible() and not stage.phone.exchange.grants
+        from PyQt6.QtGui import QImage
+        from PyQt6.QtMultimedia import QCamera, QVideoSink
+        from time import monotonic
+        with patch.object(stage.phone,"locked",return_value=False),patch.object(stage.phone,"credential","testing"):
+            panel=stage.sharing
+            panel.boxes["camera"].setChecked(True)
+            image=QImage(90,70,QImage.Format.Format_RGB32)
+            image.fill(Qt.GlobalColor.cyan)
+            panel.publish("camera",image)
+            panel.tick()
+            assert panel.preview.pixmap() and not panel.preview.pixmap().isNull()
+            panel.close()
+            assert not stage.phone.exchange.frames and not stage.phone.exchange.active("camera")
         stage.sharing.close()
         print("Link controls start with sharing disabled",flush=True)
         from PyQt6.QtTest import QTest

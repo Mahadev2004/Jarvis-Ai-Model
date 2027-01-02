@@ -51,7 +51,7 @@ def managed(name):
     return (Path(name).suffix.lower() in TYPES or name in
             {"stt/tinyasr.json","online/mark-science-lab/package.json",
              "online/notes/spatial-lab/DEPENDENCY_RECEIPT.json","companion/AndroidManifest.xml","companion/gradle.properties",
-             "companion/res/drawable/orb.xml","companion/res/xml/touch.xml",
+             "companion/res/layout/widget.xml","companion/res/xml/widget.xml","companion/res/drawable/orb.xml","companion/res/xml/touch.xml",
              "online/notes/research-creator/LICENSE","online/notes/spatial-engineer/LICENSE"})
 
 

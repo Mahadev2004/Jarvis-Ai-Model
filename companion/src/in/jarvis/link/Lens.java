@@ -57,6 +57,8 @@ public class Lens extends Activity {
                 controls.addView(button("Float",v->{try{enterPictureInPictureMode(new PictureInPictureParams.Builder().build());}catch(Exception ignored){}}));
             if(mode.equals("desktop"))pad();
             io.execute(this::view);
+        }else if(mode.equals("listen")){
+            io.execute(this::listen);
         }else if(mode.equals("screen")){
             startActivityForResult(getSystemService(MediaProjectionManager.class).createScreenCaptureIntent(),6);
         }else{
@@ -154,6 +156,21 @@ public class Lens extends Activity {
                 note("Microphone live · 16 kHz\nKeep Link visible. Tap Stop to disconnect.");
             }
         }catch(Exception e){fail(e);}finally{if(recorder!=null)recorder.release();mic=null;}
+    }
+    void listen(){
+        AudioTrack out=null;
+        try{
+            int min=AudioTrack.getMinBufferSize(16000,AudioFormat.CHANNEL_OUT_MONO,AudioFormat.ENCODING_PCM_16BIT);
+            out=new AudioTrack(AudioManager.STREAM_MUSIC,16000,AudioFormat.CHANNEL_OUT_MONO,AudioFormat.ENCODING_PCM_16BIT,Math.max(min,16000),AudioTrack.MODE_STREAM);
+            out.play();
+            note("Listening to shared laptop mic · use headphones");
+            while(live){
+                String b=Peer.call(this,"listen",new JSONObject()).getString("data");
+                if(b.isEmpty()){Thread.sleep(65);continue;}
+                byte[] raw=Base64.decode(b,2);
+                if(live&&out.write(raw,0,raw.length)<0)throw new IOException("Playback unavailable");
+            }
+        }catch(Exception e){fail(e);}finally{if(out!=null)out.release();}
     }
     void view(){
         try{

@@ -161,3 +161,32 @@ class ExchangeTests(unittest.TestCase):
             run.assert_called_once_with("ms-settings:mobile-devices-addphone-direct")
             self.link.request(dict(action="untrusted"))
             run.assert_called_once()
+
+    def test_windows_unlock_opt_in(self):
+        self.link.unlocked()
+        self.assertEqual(self.post("poll",{},self.auth).json()["tasks"],[])
+        self.link.watch_unlocks(True)
+        self.link.session_locked=True
+        self.assertEqual(self.post("health",{},self.auth).status_code,423)
+        self.link.session_locked=False
+        self.link.unlocked()
+        self.assertEqual(self.post("poll",{},self.auth).json()["tasks"][0]["action"],"unlock_alert")
+        self.assertEqual(self.post("poll",{},self.auth).json()["tasks"],[])
+        self.link.forget()
+        self.assertFalse(self.link.watch_file.exists())
+
+    def test_webcam_request_never_grants(self):
+        self.assertFalse(self.post("webcam_request",{},self.auth).json()["enabled"])
+        self.assertEqual(self.post("webcam_request",{},self.auth).status_code,429)
+        self.assertEqual(self.post("display",dict(kind="webcam"),self.auth).status_code,403)
+        self.assertIn("approve",self.messages[-1])
+
+    def test_mic_playback_fresh_only(self):
+        ex=paired(self)
+        self.assertEqual(self.post("listen",{},self.auth).status_code,403)
+        ex.grant("listen")
+        ex.samples.put((time.monotonic()-2,b"stale"))
+        ex.samples.put((time.monotonic(),b"ab"))
+        self.assertEqual(self.post("listen",{},self.auth).json()["data"],"YWI=")
+        ex.stop()
+        self.assertEqual(self.post("listen",{},self.auth).status_code,403)

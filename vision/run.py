@@ -121,6 +121,9 @@ if __name__ == "__main__":
             try:
                 from phone_link import install
                 self.vision.phone=install(main,self.vision.incoming.emit)
+                if os.name=="nt":
+                    import session_alerts
+                    session_alerts.install(self.vision)
             except ImportError as exc:
                 print("Android link unavailable:",exc)
 

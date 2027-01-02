@@ -41,6 +41,9 @@ public class Alerts extends NotificationListenerService{
             case "share":case "media":case "camera":case "screen":case "mic":
                 label="Review "+a+" request";
                 intent=new Intent(c,Home.class).setAction("in.jarvis.link."+(a.equals("media")||a.equals("share")?a:"vision"));break;
+            case "unlock_alert":
+                label="Windows unlocked · "+java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT,java.text.DateFormat.SHORT).format(new Date(task.optLong("time")*1000L));
+                intent=new Intent(c,Home.class);break;
             case "find":
                 Peer.ui.post(()->{
                     try{
@@ -65,7 +68,7 @@ public class Alerts extends NotificationListenerService{
         int id=(int)SystemClock.uptimeMillis();
         PendingIntent confirm=PendingIntent.getActivity(c,id,intent,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_ONE_SHOT);
         Notification n=new Notification.Builder(c,"requests").setContentTitle("JARVIS  ·  "+label).setContentText("Requested from your paired laptop")
-            .setSmallIcon(R.drawable.orb).setContentIntent(confirm).setTimeoutAfter(60000).setAutoCancel(true).setVisibility(Notification.VISIBILITY_PRIVATE).build();
+            .setSmallIcon(R.drawable.orb).setContentIntent(confirm).setTimeoutAfter(a.equals("unlock_alert")?86400000:60000).setAutoCancel(true).setVisibility(Notification.VISIBILITY_PRIVATE).build();
         try{manager.notify(id,n);}catch(SecurityException ignored){}
     }
 }
