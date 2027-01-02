@@ -187,6 +187,7 @@ class SettingsSheet(QFrame):
             layout.addWidget(self.login)
         category("ASSISTANT")
         item("Pair phone",w._open_remote)
+        item("Link controls",stage.link_controls)
         item("Memory",w._open_memory_panel)
         item("Features",w._open_plugin_settings)
         item("Extensions",w._open_plugin_manager)

@@ -1,4 +1,5 @@
 """Native companion routes attached to the same Live dashboard and command queue."""
+import asyncio
 import hashlib
 import secrets
 import ssl
@@ -9,7 +10,14 @@ from pathlib import Path
 
 from fastapi import Request, HTTPException
 
-ACTIONS=("find","battery","timer","clock","wifi","whatsapp")
+if __package__:
+    from .link_exchange import Exchange,OPS,advertise,ask_local
+    from .phone_shortcuts import DESTINATIONS,launch
+else:
+    from link_exchange import Exchange,OPS,advertise,ask_local
+    from phone_shortcuts import DESTINATIONS,launch
+
+ACTIONS=(*DESTINATIONS,"share","camera","mic","screen","media","find","battery","timer","clock","wifi","whatsapp")
 LABELS={"whatsapp":"WhatsApp","messages":"Messages","gmail":"Gmail","telegram":"Telegram",
         "signal":"Signal","slack":"Slack","instagram":"Instagram","calendar":"Calendar","teams":"Teams"}
 def digest(value):
@@ -21,6 +29,7 @@ class Link:
         self.locked,self.notify=locked,notify
         self.lock=threading.RLock()
         self.credential=self.file.read_text().strip() if self.file.exists() else ""
+        self.exchange=Exchange(self)
         self.inbox=None
         self.pending=None
         self.last=0
@@ -34,6 +43,7 @@ class Link:
 
     def forget(self):
         with self.lock:
+            self.exchange.reset()
             self.file.unlink(missing_ok=True)
             self.credential=""
             self.pending=None
@@ -60,6 +70,7 @@ class Link:
             tmp.write_text(digest(token))
             tmp.chmod(0o600)
             tmp.replace(self.file)
+            self.exchange.reset()
             self.credential=digest(token)
             dashboard._pending_keys.pop(key,None)
             self.pending=None
@@ -80,6 +91,8 @@ class Link:
     def request(self,parameters):
         action=parameters.get("action")
         with self.lock:
+            if isinstance(action,str) and action in DESTINATIONS and not self.locked():
+                return launch(action)
             if self.locked() or not self.credential or time.monotonic()-self.last>50:
                 return "Phone unavailable. Open JARVIS Link or enable background connection."
             if action=="battery":
@@ -96,10 +109,30 @@ class Link:
         @app.post("/api/companion/{op}")
         async def route(op:str,req:Request):
             if req.url.scheme!="https" or req.headers.get("origin"):raise HTTPException(403)
-            if not req.headers.get("content-length","").isdigit() or int(req.headers["content-length"])>8192:raise HTTPException(413)
+            limit=540000 if op in ("stream","push") else 16384 if op=="clip" else 8192
+            if not req.headers.get("content-length","").isdigit() or int(req.headers["content-length"])>limit:raise HTTPException(413)
+            if op=="hello":return {"version":6}
+            if op in OPS:
+                auth=req.headers.get("authorization","")
+                if not self.credential or not auth.startswith("Bearer ") or not secrets.compare_digest(self.credential,digest(auth[7:])):
+                    raise HTTPException(401)
             body=await req.json()
             if not isinstance(body,dict):raise HTTPException(400)
             if op=="pair":return self.pair(server,body)
+            if op=="ollama":
+                text=body.get("text")
+                if not isinstance(text,str) or not 1<=len(text)<=4000:raise HTTPException(400)
+                with self.lock:
+                    ticket=self.exchange.grants.get("ollama")
+                    if not self.exchange.active("ollama") or self.credential!=digest(auth[7:]):raise HTTPException(403)
+                    if getattr(self,"asking",False):raise HTTPException(429)
+                    self.asking=True
+                try:
+                    answer=await asyncio.to_thread(ask_local,text)
+                    with self.lock:
+                        if not self.exchange.active("ollama") or ticket!=self.exchange.grants.get("ollama"):raise HTTPException(403)
+                        return answer
+                finally:self.asking=False
             with self.lock:
                 auth=req.headers.get("authorization","")
                 if not self.credential or not auth.startswith("Bearer ") or not secrets.compare_digest(self.credential,digest(auth[7:])):
@@ -110,6 +143,8 @@ class Link:
                 if self.locked():raise HTTPException(423)
                 now=time.monotonic()
                 self.last=now
+                if op in OPS:
+                    return self.exchange.dispatch(op,body)
                 if op=="poll":
                     battery=body.get("battery",-1)
                     if type(battery)==int and 0<=battery<=100:self.battery=battery
@@ -171,6 +206,7 @@ def install(main,notify):
             if not server._ensure_certs():
                 notify("Pairing disabled · TLS certificate unavailable")
                 return
+            advertise(link)
             await super().serve()
 
         async def broadcast(self,msg):
@@ -194,7 +230,7 @@ def install(main,notify):
     def with_phone(*args,**kwargs):
         registry=discover(*args,**kwargs)
         registry._actions["jarvis_phone"]=ActionRecord(name="jarvis_phone",valid=True,tier="core",
-            description="Only at the user's explicit request, check Android phone battery, find by sound, or request timer, clock, WiFi settings or WhatsApp on the phone. A queued action is pending.",
+            description="Open Microsoft Phone Link (phone_link) for clipboard or screenshots, mobile_devices for connected phone camera settings, windows_camera to open Windows Camera, or camera_settings or clipboard_settings. Only at the user's explicit request, check Android phone battery, find by sound, or request phone file sharing, camera, mic, screen sharing, media controls, timer, clock, WiFi settings or WhatsApp on the phone. A queued action is pending.",
             parameters={"type":"OBJECT","properties":{"action":{"type":"STRING","enum":list(ACTIONS)},"minutes":{"type":"INTEGER"}},"required":["action"]},handler=link.request)
         return registry
     main.discover_actions=with_phone

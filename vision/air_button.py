@@ -31,6 +31,9 @@ class AirButton(QPushButton):
         self.timeout.setSingleShot(True)
         self.timeout.timeout.connect(self.stalled)
         self.proc=None
+        self.phone_feed=False
+        self.phone_timer=QTimer(self)
+        self.phone_timer.timeout.connect(self.feed_phone)
         self.active=self.busy=self.practice=self.saving=False
         self.failure=""
         self.orbit=False
@@ -106,7 +109,19 @@ class AirButton(QPushButton):
         self.preview.message(text,failed=True)
         self.stage.notice(text)
 
+    def feed_phone(self):
+        import base64
+        ex=self.stage.phone.exchange
+        when,frame=ex.frames.get("camera",(0,b""))
+        if not ex.active("camera") or time.monotonic()-when>1 or not self.proc:
+            self.stop()
+            return
+        if self.sent_frame!=when and not self.proc.bytesToWrite():
+            self.sent_frame=when
+            self.proc.write(base64.b64encode(frame)+b"\n")
+
     def retry_source(self):
+        if self.phone_feed:return False
         if self.slot<0:return False
         same_device=self.active and not self.reopened
         if not same_device and self.slot+1>=len(list(sources(self.preferred))):
@@ -134,7 +149,7 @@ class AirButton(QPushButton):
         self.stop()
         self.error(text)
 
-    def start(self,practice=False,orbit=False,mouse=None):
+    def start(self,practice=False,orbit=False,mouse=None,phone=False):
         if self.proc is not None:
             return
         if sys.platform!="win32":
@@ -164,6 +179,7 @@ class AirButton(QPushButton):
         # Hand the device over when the ordinary Live stream is still running.
         if getattr(self.stage,"media",None) is not None and self.stage.media.currentIndex()==1:
             self.stage.win.stop_camera_stream()
+        self.phone_feed=phone
         self.orbit=orbit
         self.practice=practice
         self.busy=True
@@ -183,7 +199,7 @@ class AirButton(QPushButton):
         self.preview.message(text)
         self.stage.notice(text)
         self.timeout.start(480000 if setup else 100000)
-        proc.setStandardInputFile(QProcess.nullDevice())
+        if not self.phone_feed or setup:proc.setStandardInputFile(QProcess.nullDevice())
         if os.getenv("GITHUB_ACTIONS")=="true":
             proc.setProcessChannelMode(QProcess.ProcessChannelMode.ForwardedErrorChannel)
         else:
@@ -193,6 +209,11 @@ class AirButton(QPushButton):
         proc.errorOccurred.connect(lambda err:self.finished(proc,setup,1)
             if err==QProcess.ProcessError.FailedToStart else None)
         flags=["--orb"] if self.orbit else ["--auto"] if self.automatic else ["--mouse"] if self.mouse else []
+        if self.phone_feed and not setup:
+            flags+=["--phone"]
+            self.source="Phone camera"
+            self.sent_frame=0
+            self.phone_timer.start(90)
         flags+=["--source",str(self.preferred),str(max(0,self.slot))]
         launcher=Path(sys.executable).with_name("python.exe")
         proc.start(str(launcher if setup else PYTHON),
@@ -328,6 +349,8 @@ class AirButton(QPushButton):
         if setup and code==0:
             self.spawn(False)
             return
+        self.phone_timer.stop()
+        self.phone_feed=False
         self.release_mouse()
         self.active=self.busy=False
         self.refresh()
@@ -344,6 +367,8 @@ class AirButton(QPushButton):
             self.error("Gesture worker failed ("+(self.failure or str(code))+"). Click the camera to retry.")
 
     def stop(self):
+        self.phone_timer.stop()
+        self.phone_feed=False
         self.timeout.stop()
         self.preview.clear()
         self.release_mouse()

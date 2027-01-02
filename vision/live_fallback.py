@@ -59,6 +59,12 @@ def respond(text, valid):
     normalized = text.lower()
     if normalized in ('','status','are you online','are you offline'):
         return 'Offline voice is active. Gemini is reconnecting.'
+    if __package__:
+        from .phone_shortcuts import PHRASES, launch
+    else:
+        from phone_shortcuts import PHRASES, launch
+    if normalized in PHRASES and valid():
+        return launch(PHRASES[normalized])
     answer = simple_math(normalized)
     if answer is not None:
         return answer

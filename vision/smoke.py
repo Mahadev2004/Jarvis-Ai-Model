@@ -103,6 +103,11 @@ def check():
         if not stage.phone:
             raise RuntimeError("Phone integration did not initialise")
         from unittest.mock import patch
+        stage.link_controls()
+        ui._app.processEvents()
+        assert stage.sharing.isVisible() and not stage.phone.exchange.grants
+        stage.sharing.close()
+        print("Link controls start with sharing disabled",flush=True)
         from PyQt6.QtTest import QTest
         from PyQt6.QtCore import Qt
         def check_screen():

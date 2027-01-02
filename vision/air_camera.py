@@ -148,7 +148,18 @@ def camera(test=False):
             say("Model ready")
             return
     preferred,start=map(int,sys.argv[sys.argv.index("--source")+1:][:2]) if "--source" in sys.argv else (0,0)
-    cam,first=open_camera(cv2,preferred,start)
+    if "--phone" in sys.argv:
+        class Feed:
+            def read(self):
+                line=sys.stdin.buffer.readline(525000)
+                if not line:raise EOFError()
+                data=base64.b64decode(line.strip(),validate=True)
+                frame=cv2.imdecode(np.frombuffer(data,dtype=np.uint8),cv2.IMREAD_COLOR)
+                return frame is not None,frame
+            def release(self):pass
+        cam,first=Feed(),None
+    else:
+        cam,first=open_camera(cv2,preferred,start)
     with ThreadPoolExecutor(max_workers=1) as pool:
         model=None
         try:

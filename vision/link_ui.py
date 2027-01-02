@@ -1,0 +1,237 @@
+"""Visible, time-limited desktop sharing for a paired Android device."""
+import base64
+import os
+import queue
+import time
+from PyQt6.QtCore import Qt, QTimer, QBuffer, QIODevice
+from PyQt6.QtGui import QImage, QPixmap, QCursor, QImageReader
+from PyQt6.QtWidgets import (QApplication, QDialog, QPushButton, QCheckBox, QGridLayout,
+                             QFileDialog, QLabel, QVBoxLayout)
+from link_exchange import MEDIA
+from phone_shortcuts import launch
+
+
+def show_panel(stage):
+    panel=getattr(stage,"sharing",None)
+    if panel is None:
+        stage.sharing=panel=Panel(stage)
+    panel.show()
+    panel.raise_()
+    panel.activateWindow()
+
+
+def control(kind,data):
+    import win32api
+    x,y,text=data
+    if kind=="move":
+        p=QCursor.pos()
+        QCursor.setPos(p.x()+x,p.y()+y)
+    elif kind=="tap":
+        win32api.mouse_event(2,0,0)
+        win32api.mouse_event(4,0,0)
+    elif kind=="scroll":win32api.mouse_event(2048,0,0,int(y))
+    elif kind=="lock":
+        import ctypes
+        ctypes.windll.user32.LockWorkStation()
+    elif kind=="ring":QApplication.beep()
+    elif kind=="text":
+        import pyautogui
+        if not text.isascii():raise ValueError("Use clipboard for Unicode")
+        pyautogui.write(text,interval=0)
+    else:
+        vk={"louder":175,"quieter":174,"mute":173,"play":179,"previous":177,"next":176,
+            "enter":13,"backspace":8}[kind]
+        win32api.keybd_event(vk,0,0,0)
+        win32api.keybd_event(vk,0,2,0)
+
+
+class Panel(QDialog):
+    def __init__(self,stage):
+        super().__init__(stage)
+        self.stage=stage
+        self.ex=stage.phone.exchange
+        self.cam=self.audio=None
+        self.last=self.last_sent=self.last_image=0
+        self.setWindowTitle("JARVIS Link · shared devices")
+        self.setAcceptDrops(True)
+        self.setStyleSheet("QDialog{background:#101829} QLabel,QCheckBox{color:#cdf4ff;padding:4px} QPushButton{background:#253453;color:white;border-radius:10px;padding:7px}")
+        layout=QVBoxLayout(self)
+        self.live=QLabel()
+        layout.addWidget(self.live)
+        layout.addWidget(QLabel("Only enable what you need. Each switch expires after 10 minutes.\nRemote input can control your unlocked laptop. Close to stop sharing."))
+        grid=QGridLayout()
+        layout.addLayout(grid)
+        self.boxes={}
+        for i,(k,label) in enumerate([("files","Receive files"),("clip","Manual clipboard"),("media","Media & lock"),
+                                     ("camera","Phone camera"),("screen","Phone screen"),("mic","Phone mic to speakers"),
+                                     ("desktop","Share desktop"),("webcam","Share webcam"),("control","Remote input"),
+                                     ("ollama","Local Ollama")]):
+            box=self.boxes[k]=QCheckBox(label)
+            grid.addWidget(box,i//3,i%3)
+            box.toggled.connect(lambda enabled,key=k:self.toggle(key,enabled))
+        self.preview=QLabel("Drop files here to offer them to your phone")
+        self.preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.preview.setFixedHeight(170)
+        layout.addWidget(self.preview)
+        buttons=QGridLayout()
+        layout.addLayout(buttons)
+        for i,(name,act) in enumerate([
+            ("Offer files",self.pick),("Open inbox",self.inbox),("Clear offers",self.clear),
+            ("Offer copied text",self.offer_text),("Copy phone text",self.copy_text),("Phone Link",lambda:launch("phone_link")),
+            ("Phone gestures",self.gestures),("Connected devices",lambda:launch("mobile_devices")),("Stop all",self.close)]):
+            b=QPushButton(name)
+            b.setAutoDefault(False)
+            buttons.addWidget(b,i//3,i%3)
+            b.clicked.connect(lambda _,fn=act:self.perform(fn))
+        self.status=QLabel()
+        self.status.setTextFormat(Qt.TextFormat.PlainText)
+        self.status.setWordWrap(True)
+        layout.addWidget(self.status)
+        self.timer=QTimer(self)
+        self.timer.timeout.connect(self.tick)
+        self.timer.start(60)
+
+    def perform(self,fn):
+        try:
+            result=fn()
+            if isinstance(result,str):self.ex.status=result
+        except Exception as err:self.ex.status="Action unavailable · "+type(err).__name__
+
+    def toggle(self,key,on):
+        if on and (not self.ex.link.credential or self.ex.link.locked()):
+            self.boxes[key].setChecked(False)
+            self.ex.status="Pair and unlock first"
+            return
+        self.ex.grant(key,on)
+        try:
+            if key=="webcam":
+                if on:
+                    from PyQt6.QtMultimedia import QCamera,QMediaCaptureSession,QVideoSink
+                    self.cam=QCamera(self)
+                    if not self.cam.isAvailable():raise RuntimeError()
+                    self.session=QMediaCaptureSession(self.cam)
+                    self.sink=QVideoSink(self.cam)
+                    self.session.setCamera(self.cam)
+                    self.session.setVideoSink(self.sink)
+                    self.sink.videoFrameChanged.connect(self.frame)
+                    self.cam.errorOccurred.connect(self.camera_error)
+                    self.cam.start()
+                elif self.cam:
+                    cam,self.cam=self.cam,None
+                    cam.stop()
+                    cam.deleteLater()
+            if key=="mic":
+                if on:
+                    import sounddevice
+                    self.audio=sounddevice.RawOutputStream(samplerate=16000,latency=0.4,channels=1,dtype="int16")
+                    self.audio.start()
+                elif self.audio:
+                    self.audio.close()
+                    self.audio=None
+            if key=="camera" and not on and getattr(self.stage.air,"phone_feed",False):self.stage.air.stop()
+        except Exception:
+            self.boxes[key].setChecked(False)
+            self.ex.status="Check device, permissions and dependencies for "+key
+
+    def camera_error(self,*args):
+        self.boxes["webcam"].setChecked(False)
+        self.ex.status="Webcam unavailable · close other camera apps and check Windows privacy settings"
+
+    def frame(self,frame):
+        if self.ex.active("webcam") and time.monotonic()-self.last>.15:
+            self.last=time.monotonic()
+            self.publish("webcam",frame.toImage())
+
+    def publish(self,key,image):
+        if image.isNull():return
+        buf=QBuffer()
+        buf.open(QIODevice.OpenModeFlag.WriteOnly)
+        if image.scaled(960,640,Qt.AspectRatioMode.KeepAspectRatio).save(buf,"JPEG",64):
+            with self.ex.link.lock:
+                if self.ex.active(key):self.ex.frames[key]=(time.monotonic(),bytes(buf.data()))
+
+    def gestures(self):
+        if not self.ex.active("camera") or time.monotonic()-self.ex.frames.get("camera",(0,))[0]>1:
+            return "Start sharing the phone camera first"
+        air=self.stage.air
+        if air.proc is not None:
+            air.stop()
+            return "Gesture control stopped"
+        air.start(phone=True)
+        return "Phone gestures requested · Esc stops pointer control"
+
+    def pick(self):
+        self.offer(QFileDialog.getOpenFileNames(self,"Offer to paired phone")[0])
+
+    def offer(self,paths):
+        for p in paths:
+            self.ex.offer(p)
+            self.ex.status="Offered · "+os.path.basename(p)
+        if paths:self.ex.link.request({"action":"share"})
+
+    def dragEnterEvent(self,e):
+        if e.mimeData().hasUrls():e.acceptProposedAction()
+
+    def dropEvent(self,e):
+        self.perform(lambda:self.offer([u.toLocalFile() for u in e.mimeData().urls() if u.isLocalFile()]))
+
+    def clear(self):
+        with self.ex.link.lock:self.ex.outgoing.clear()
+        return "Offers cleared"
+
+    def inbox(self):
+        self.ex.root.mkdir(exist_ok=True,parents=True)
+        os.startfile(str(self.ex.root))
+
+    def offer_text(self):
+        if not self.ex.active("clip"):return "Enable Manual clipboard first"
+        s=QApplication.clipboard().text()
+        if not 0<len(s)<=4096:return "Copy 1–4096 characters first"
+        self.ex.clip=s
+        return "Text ready for phone"
+
+    def copy_text(self):
+        if not self.ex.active("clip") or not self.ex.received:return "No shared text"
+        QApplication.clipboard().setText(self.ex.received)
+        return "Copied"
+
+    def tick(self):
+        if not self.isVisible():return
+        ex=self.ex
+        now=time.monotonic()
+        if ex.link.locked() or not ex.link.credential:ex.stop()
+        for k,b in self.boxes.items():
+            if b.isChecked() and not ex.active(k):b.setChecked(False)
+        active=[k for k,b in self.boxes.items() if b.isChecked()]
+        self.live.setText("Sharing · "+", ".join(active) if active else "JARVIS Link · devices")
+        self.status.setText(f"{len(ex.outgoing)} offered   /   {ex.status}"+("   ·   Text received" if ex.received else ""))
+        if ex.active("desktop") and now-self.last_sent>.16:
+            self.last_sent=now
+            self.publish("desktop",QApplication.primaryScreen().grabWindow(0).toImage())
+        for _ in range(12):
+            try:when,k,data=ex.events.get_nowait()
+            except queue.Empty:break
+            if now-when>1:continue
+            if k=="mic":
+                if ex.active(k) and self.audio and self.audio.write_available>=len(data)//2:
+                    self.perform(lambda:self.audio.write(data))
+            elif ex.active("media" if k in MEDIA else "control") and not self.stage.air.blocked():
+                self.perform(lambda:control(k,data))
+        when,raw=max([ex.frames.get(k,(0,b"")) for k in ("screen","camera","webcam") if ex.active(k)],default=(0,b""))
+        if now-when>2:
+            self.preview.setText("Waiting for video…" if set(active)&{"screen","camera","webcam"} else "Drop files here to offer them to your phone")
+        elif when!=self.last_image:
+            self.last_image=when
+            buf=QBuffer()
+            buf.setData(raw)
+            buf.open(QIODevice.OpenModeFlag.ReadOnly)
+            reader=QImageReader(buf,b"jpeg")
+            size=reader.size()
+            if size.isValid() and max(size.width(),size.height())<=1536:
+                self.preview.setPixmap(QPixmap.fromImage(reader.read()).scaled(410,165,Qt.AspectRatioMode.KeepAspectRatio))
+
+    def hideEvent(self,e):
+        self.ex.stop()
+        for b in self.boxes.values():b.setChecked(False)
+        self.preview.clear()
+        super().hideEvent(e)

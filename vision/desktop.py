@@ -56,6 +56,13 @@ class Stage(QWidget):
                     self.phone_tray.show()
                 self.phone_tray.showMessage("JARVIS",text)
 
+    def link_controls(self):
+        if not getattr(self,"phone",None):
+            self.notice("Start Live to use JARVIS Link")
+            return
+        from link_ui import show_panel
+        show_panel(self)
+
     def disconnect_phone(self):
         self.phone.forget()
         self.notice("Android companion disconnected")
@@ -578,6 +585,7 @@ class Stage(QWidget):
         if self.win._drop_zone.current_file():
             item("Remove attachment",self.clear)
         item("Pair phone…",self.win._open_remote)
+        item("Link controls",self.link_controls)
         if self.phone:
             item("Find phone",lambda:self.notice(self.phone.request({"action":"find"})))
             item("Phone battery",lambda:self.notice(self.phone.request({"action":"battery"})))
