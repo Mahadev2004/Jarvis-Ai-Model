@@ -108,7 +108,7 @@ def check():
         assert stage.sharing.isVisible() and not stage.phone.exchange.grants
         from PyQt6.QtGui import QImage
         from PyQt6.QtMultimedia import QCamera, QVideoSink
-        from time import monotonic
+        from PyQt6.QtCore import Qt
         with patch.object(stage.phone,"locked",return_value=False),patch.object(stage.phone,"credential","testing"):
             panel=stage.sharing
             panel.boxes["camera"].setChecked(True)
@@ -122,7 +122,6 @@ def check():
         stage.sharing.close()
         print("Link controls start with sharing disabled",flush=True)
         from PyQt6.QtTest import QTest
-        from PyQt6.QtCore import Qt
         def check_screen():
             ui._app.processEvents()
             assert win.centralWidget() is stage and stage.isVisible()
