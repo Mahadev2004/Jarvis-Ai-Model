@@ -17,8 +17,9 @@ public class Alerts extends NotificationListenerService{
         apps.put("com.instagram.android","instagram");apps.put("com.google.android.calendar","calendar");
         apps.put("com.microsoft.teams","teams");
     }
-    public void onListenerConnected(){Peer.listener=true;Peer.start(this);}
-    public void onListenerDisconnected(){Peer.listener=false;}
+    static Alerts service;
+    public void onListenerConnected(){service=this;Peer.listener=true;Peer.start(this);}
+    public void onListenerDisconnected(){service=null;Peer.listener=false;}
     private final Map<String,Long> last=new HashMap<>();
     public void onNotificationPosted(StatusBarNotification entry){
         String app=apps.get(entry.getPackageName());

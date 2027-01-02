@@ -80,10 +80,9 @@ if __name__ == "__main__":
     except ImportError as exc:
         print("TinyASR integration unavailable:",exc)
     import speaker
-    verify=speaker.PRINT.exists() or os.getenv("JARVIS_VOICE_ID")=="1"
-    if verify:
-        import voice_filter
-        voice_filter.install(main)
+    import voice_filter
+    verify=speaker.required
+    voice_filter.install(main,verify)
     import wake_bridge, live_fallback
     wake_bridge.install(main)
     live_fallback.install(main,verify)
@@ -118,6 +117,8 @@ if __name__ == "__main__":
                         QTimer.singleShot(2500, lambda: self.vision.notice("Check " + warning))
             import tool_center
             tool_center.install(main,self.vision)
+            import voice_identity
+            voice_identity.onboard(self.vision)
             try:
                 from phone_link import install
                 self.vision.phone=install(main,self.vision.incoming.emit)

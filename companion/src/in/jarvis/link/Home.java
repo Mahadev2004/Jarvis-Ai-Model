@@ -13,6 +13,16 @@ import org.json.*;
 import java.util.*;
 
 public class Home extends Activity {
+    Pulse pulse;
+    final HandsFree hands=new HandsFree(this);
+    void dictate(int request){
+        hands.stop();
+        try{startActivityForResult(new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE,HandsFree.language(this))
+            .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE,true),request);}
+        catch(Exception e){line("Voice","No Android speech recogniser available.");}
+    }
     Automation automation;
     final PhoneAI ai=new PhoneAI(this);
     TextView status,history,result;
@@ -58,7 +68,7 @@ public class Home extends Activity {
             v.setPadding(dp(18),dp(16)+in.getSystemWindowInsetTop(),dp(18),dp(12)+bottom);return in;
         });
         setContentView(root);
-        root.addView(label("J A R V I S    /    L I N K",19,0xfff4f7ff));
+        pulse=new Pulse(this);root.addView(pulse,new LinearLayout.LayoutParams(-1,dp(44)));
         status=label("",14,0xff80dfed);root.addView(status);
         LinearLayout top=row(root);
         pair=button("",v->scan());
@@ -78,12 +88,7 @@ public class Home extends Activity {
         history.setLineSpacing(dp(3),1);scroll.addView(history);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         entry=new EditText(this);entry.setBackground(surface(0xff11182b));entry.setHint("Ask your laptop…");entry.setMaxLines(4);entry.setTextSize(17);entry.setPadding(dp(16),dp(14),dp(16),dp(14));root.addView(entry);
         LinearLayout bottom=row(root);
-        Button dictate=button("Dictate",v->{
-            try{startActivityForResult(new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE,true),2);}
-            catch(Exception e){line("Voice","No Android speech recogniser available.");}
-        });bottom.addView(dictate);
+        Button dictate=button("Dictate",v->dictate(2));bottom.addView(dictate);
         bottom.addView(button("Lab",v->startActivity(new Intent(this,Lab.class))));
         bottom.addView(new Space(this),new LinearLayout.LayoutParams(0,1,1));
         send=button("Send to laptop",v->command());send.setBackground(surface(0xff5443b0));bottom.addView(send);
@@ -91,6 +96,7 @@ public class Home extends Activity {
         root.addView(strip);
         LinearLayout tools=new LinearLayout(this);
         strip.addView(tools);
+        tools.addView(button("Assistant",v->hands.menu()));
         tools.addView(button("Auto",v->automation.menu()));
         tools.addView(button("Stop",v->automation.stop(true)));
         tools.addView(button("AI",v->ai.menu()));
@@ -270,7 +276,7 @@ public class Home extends Activity {
         super.onResume();Touch.returning();Peer.home=this;Peer.io.execute(()->Peer.poll(getApplicationContext()));
     }
     public void onDestroy(){ai.clear();super.onDestroy();}
-    public void onPause(){automation.stop(false);if(ai.camera!=null)ai.camera.close();Peer.home=null;super.onPause();}
+    public void onPause(){hands.stop();ai.hush();automation.stop(false);if(ai.camera!=null)ai.camera.close();Peer.home=null;super.onPause();}
     void scan(){
         if(share.busy){share.status("Pause transfers before pairing.");return;}share.last=null;
         if(checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED)
@@ -279,6 +285,7 @@ public class Home extends Activity {
     }
     public void onRequestPermissionsResult(int request,String[] permissions,int[] grants){
         super.onRequestPermissionsResult(request,permissions,grants);
+        if(request==83&&grants.length>0&&grants[0]==0)hands.begin();
         if(request==8&&grants.length>0&&grants[0]==0){ai.camera=new PairCamera(this);ai.camera.open();}
         if(request==4&&grants.length>0&&grants[0]==0&&pendingTorch!=null){
             executeLocal(pendingTorch);pendingTorch=null;
@@ -290,6 +297,11 @@ public class Home extends Activity {
         if(code!=RESULT_OK||data==null)return;
         if(request>=31&&request<=33){share.result(request,data);return;}
         if(request==36){controls.ocr(data.getData());return;}
+        if(request==84){
+            ArrayList<String> words=data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+            if(words!=null&&!words.isEmpty())Messages.compose(this,Messages.selected,words.get(0));
+            return;
+        }
         if(request==7){ClipData clips=data.getClipData(); if(clips==null)ai.confirm(data.getData(),null);else if(clips.getItemCount()==2)ai.confirm(clips.getItemAt(0).getUri(),clips.getItemAt(1).getUri());else line("Phone","Select one or two photos.");return;}
         if(request==2||request==12){
             ArrayList<String> words=data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
@@ -334,7 +346,7 @@ public class Home extends Activity {
     }
     void settings(){
         LinearLayout list=new LinearLayout(this);list.setOrientation(LinearLayout.VERTICAL);list.setPadding(dp(20),0,dp(20),0);
-        list.addView(label("Android notification access is optional. Android grants broad access. This app forwards only selected app names, never message text. Background polling requires the listener to be connected.",14,0xffced8fa));
+        list.addView(label("Android notification access is optional. Android grants broad access. Assistant → Messages can read enabled alerts locally and offer a reviewed reply. This app forwards only selected app names, never message text. Background polling requires the listener to be connected.",14,0xffced8fa));
         list.addView(button("Notification access",v->startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))));
         List<String> keys=new ArrayList<>(Alerts.apps.values());keys.add(0,"background");
         for(String k:keys){

@@ -56,6 +56,11 @@ class Stage(QWidget):
                     self.phone_tray.show()
                 self.phone_tray.showMessage("JARVIS",text)
 
+    identity_request=pyqtSignal()
+    def voice_identity(self):
+        import voice_identity
+        voice_identity.show(self)
+
     def link_controls(self):
         if not getattr(self,"phone",None):
             self.notice("Start Live to use JARVIS Link")

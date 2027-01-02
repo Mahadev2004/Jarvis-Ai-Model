@@ -170,6 +170,11 @@ class Compact(QWidget):
                        'Mic off' if self.win._muted else
                        'Speaking' if self.win.hud.speaking else
                        str(self.win.hud.state or 'Ready').replace('_', ' ').capitalize())
+        import speaker,time
+        result,stamp=speaker.last_result
+        if allowed and speaker.required() and not self.win._muted and time.monotonic()-stamp<3:
+            self.status=result
+        self.mic.setToolTip(label+(" · Voice ID on" if speaker.required() else " · Voice ID off"))
         self.phase += .45
         self.update()
 

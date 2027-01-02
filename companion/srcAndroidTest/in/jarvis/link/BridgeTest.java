@@ -15,6 +15,9 @@ public final class BridgeTest extends Instrumentation {
         Bundle result=new Bundle();
         try{
             Context c=getTargetContext();
+            check("battery".equals(HandsFree.command("Hey Jarvis, battery",false)),"wake");
+            check(HandsFree.command("battery",false)==null,"unarmed");
+            check(Navigate.supported(new String[]{"Clock","Timer"})&&!Navigate.supported(new String[]{"Pay"}),"navigation");
             check(Device.tier(8200,8,90,false,30)==2,"fast");
             check(Device.tier(4096,4,90,false,230)==1,"balanced");
             check(Device.tier(8192,8,15,false,10)==0,"battery");

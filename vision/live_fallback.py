@@ -42,7 +42,7 @@ def allowed(host, main):
 
 def decode(raw, recognizer, verify, awakened=False):
     import numpy as np
-    if verify:
+    if (verify() if callable(verify) else verify):
         if __package__:
             from .voice_filter import matches
         else:

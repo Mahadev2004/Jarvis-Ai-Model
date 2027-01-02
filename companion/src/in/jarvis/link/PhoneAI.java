@@ -148,7 +148,7 @@ final class PhoneAI {
         voice=new TextToSpeech(home,status->home.runOnUiThread(()->{
             if(status==TextToSpeech.SUCCESS && voice!=null && voice.getVoices()!=null){
                 for(Voice v:voice.getVoices()){
-                    if(!v.isNetworkConnectionRequired()&&v.getLocale().getLanguage().equals(Locale.getDefault().getLanguage())&&voice.setVoice(v)==TextToSpeech.SUCCESS){
+                    if(!v.isNetworkConnectionRequired()&&v.getLocale().getLanguage().equals(Locale.forLanguageTag(HandsFree.language(home)).getLanguage())&&voice.setVoice(v)==TextToSpeech.SUCCESS){
                         speak=true;home.line("Phone","Spoken replies enabled.");return;
                     }
                 }
@@ -156,6 +156,9 @@ final class PhoneAI {
             home.line("Phone","No offline voice available for this language.");
         }));
     }
+    boolean speaking(){return voice!=null&&voice.isSpeaking();}
+    boolean readPrivate(String text){if(!speak||voice==null)return false;say(text);return true;}
+    void hush(){if(voice!=null)voice.stop();}
     void say(String text){
         if(speak&&voice!=null)voice.speak(text.substring(0,Math.min(3900,text.length())),TextToSpeech.QUEUE_FLUSH,null,"response");
     }

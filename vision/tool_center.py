@@ -132,6 +132,13 @@ def install(main,stage):
         return 'Request sent to JARVIS Personal on the laptop. Results and approvals stay there. Do not repeat it or claim it succeeded.'
     def discover_with_local(*args,**kwargs):
         registry=discover(*args,**kwargs)
+        def identity(parameters=None,**kwargs):
+            if main.inputlock.held():return "Unlock first."
+            stage.identity_request.emit()
+            return "Voice settings opened. Use the laptop to confirm enrollment or removal."
+        registry._actions['voice_identity']=ActionRecord(name='voice_identity',tier='core',valid=True,
+            description="Open voice identity for learn my voice, test my voice, forget my voice or speaker verification. Changes need local confirmation.",
+            parameters={"type":"OBJECT","properties":{}},handler=identity)
         original=registry._actions.get('open_app')
         if original and original.valid:
             previous=original.handler

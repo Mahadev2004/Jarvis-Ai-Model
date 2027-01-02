@@ -115,6 +115,7 @@ class Detector:
         except queue.Full:self.reset()
 
     def loop(self):
+        history=bytearray()
         epoch=self.epoch
         while self.ready:
             try:
@@ -124,18 +125,33 @@ class Detector:
             try:
                 if version!=self.epoch:continue
                 if epoch!=version:
+                    history.clear()
                     self.frames.reset()
                     epoch=version
+                history.extend(pcm)
+                del history[:-64000]
                 peak=self.frames.feed(pcm)
                 now=time.monotonic()
                 if self.ready and version==self.epoch and peak>=.5 and now-self.last>=1.5:
                     self.last=now
+                    if not owner_wake(bytes(history)):
+                        self.notify("Wake voice rejected · speak clearly or check F8 → Voice & identity")
+                        self.reset()
+                        continue
+                    if not self.ready or version!=self.epoch:continue
                     self.reset()
                     self.detect()
             except Exception as exc:
                 self.ready=False
                 self.log(str(exc))
                 self.notify('Wake detection failed. Run Setup-Voice.cmd.')
+
+
+def owner_wake(raw):
+    if __package__:from . import voice_filter
+    else:import voice_filter
+    try:return not voice_filter.speaker.required() or voice_filter.matches(raw)
+    except Exception:return False
 
 
 def install(main):

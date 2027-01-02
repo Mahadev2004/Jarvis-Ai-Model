@@ -8,21 +8,21 @@ import android.os.*;
 import android.view.accessibility.AccessibilityEvent;
 import android.widget.Toast;
 
-/** One approved gesture sequence at a time. No event subscriptions, view access or network commands. */
+/** Only local user-approved sequences. */
 public final class Touch extends AccessibilityService {
-    private static Touch instance;
-    private final Handler ui=new Handler(Looper.getMainLooper());
-    private boolean pending;
+    static Touch instance;
+    final Handler ui=new Handler(Looper.getMainLooper());
+    boolean pending;
     public void onServiceConnected(){instance=this;}
     public void onAccessibilityEvent(AccessibilityEvent event){}
     public void onInterrupt(){cancel();}
     public void onDestroy(){cancel();if(instance==this)instance=null;super.onDestroy();}
-    private void cancel(){pending=false;ui.removeCallbacksAndMessages(null);}
+    void cancel(){pending=false;ui.removeCallbacksAndMessages(null);}
     static void choose(Home home){
         Touch service=instance;
         if(service==null){
             new AlertDialog.Builder(home).setTitle("Optional Android touch controls")
-                .setMessage("Enable JARVIS Touch in Accessibility for approved swipe sequences or a single centre tap. This permission can operate other apps. JARVIS requests no screen text and accepts no remote gestures. Disable it any time in Settings.")
+                .setMessage("Enable JARVIS Touch in Accessibility for approved swipe sequences or a single centre tap. This permission can operate other apps. Android grants screen access. Navigation reads labels locally during a reviewed sequence in supported apps. No remote gestures. Disable it any time in Settings.")
                 .setNegativeButton("Cancel",null).setPositiveButton("Settings",(d,i)->{
                     try{home.startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));}
                     catch(Exception e){home.line("Phone","Accessibility settings unavailable.");}

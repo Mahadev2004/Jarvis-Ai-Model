@@ -38,10 +38,12 @@ class Sentence:
 
 def matches(raw):
     score = speaker.score(np.frombuffer(raw, dtype='<i2').astype('f') / 32768)
-    return score is not None and math.isfinite(score) and score >= speaker.THRESHOLD
+    ok=score is not None and math.isfinite(score) and score >= speaker.threshold()
+    speaker.last_result=("Verified" if ok else "Rejected",time.monotonic())
+    return ok
 
 
-def install(main):
+def install(main,required=lambda:True):
     class VerifiedLive(main.JarvisLive):
         async def _send_realtime(self):
             sentence = Sentence()
@@ -54,6 +56,12 @@ def install(main):
                     msg = await asyncio.wait_for(self.out_queue.get(), timeout=.65)
                 except asyncio.TimeoutError:
                     msg = None
+                if not required():
+                    sentence=Sentence()
+                    if msg is not None and permitted():
+                        await self.session.send_realtime_input(audio=main.types.Blob(
+                            data=msg["data"],mime_type=msg.get("mime_type","audio/pcm")))
+                    continue
                 if not permitted():
                     sentence = Sentence()
                     continue
@@ -72,7 +80,7 @@ def install(main):
                     ok = False
                 if not ok:
                     if time.monotonic()-last_note > 8:
-                        self.ui.write_log("ERR: Voice not verified. Check local enrollment in Projects.")
+                        self.ui.write_log("ERR: Voice not verified. Open F8 → Voice & identity.")
                         last_note = time.monotonic()
                     continue
                 # A trailing pause lets server VAD end a turn after push-to-talk.

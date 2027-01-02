@@ -112,15 +112,19 @@ def enroll(clips: list[np.ndarray]) -> None:
         raise ValueError("Inconsistent samples. Please enroll again.")
     tmp = PRINT.with_name('enrolling.npy')
     np.save(tmp, mean / np.linalg.norm(mean))
+    global _required
+    _required=True
     tmp.replace(PRINT)
     _owner.cache_clear()
 
 
 def forget() -> bool:
     """Delete the voiceprint (everyone is heard again). True if there was one."""
+    global _required
     had = PRINT.exists()
     PRINT.unlink(missing_ok=True)
     _owner.cache_clear()
+    _required=False
     return had
 
 
@@ -187,4 +191,35 @@ def record():
                 raise ValueError('Please speak throughout each five-second sample and try again.')
             clips.append(clip)
     enroll(clips)
-    return 'Profile saved locally. Quit JARVIS and relaunch to apply.'
+    return 'Profile saved locally. Voice ID is active. Unmute Live to continue.'
+
+
+# Once enrolled, missing model/profile data must cause rejection until explicit removal.
+_required = PRINT.exists()
+last_result = ('',0.)
+def required():
+    return _required or os.getenv("JARVIS_VOICE_ID")=="1"
+
+
+def threshold():
+    try:
+        value=float((DIR/'minimum.txt').read_text())
+        if .25<=value<=.75:return value
+    except (ValueError,OSError):pass
+    return THRESHOLD
+
+
+def set_threshold(value):
+    if not .25<=value<=.75:raise ValueError('Choose a threshold from 0.25 to 0.75.')
+    DIR.mkdir(parents=True,exist_ok=True)
+    (DIR/'minimum.txt').write_text(str(value))
+
+
+def sample():
+    import sounddevice as sd
+    with sd.InputStream(samplerate=SR,channels=1,dtype='float32') as stream:
+        data,overflow=stream.read(4*SR)
+        if overflow:raise ValueError('Microphone overflow. Try again.')
+        value=score(data[:,0].copy())
+    if value is None or not np.isfinite(value):raise ValueError('No usable match. Check enrollment and speak for four seconds.')
+    return ('Matched' if value>=threshold() else 'Rejected')+f' · similarity {value:.3f} · minimum {threshold():.2f}'

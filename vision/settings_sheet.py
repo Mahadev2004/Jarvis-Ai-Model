@@ -117,6 +117,7 @@ class SettingsSheet(QFrame):
             return button
         w=stage.win
         category("VOICE")
+        item("Voice & identity",stage.voice_identity)
         item("Microphone and speakers",w._open_audio_devices)
         item("Voice and preferences",w._open_customize)
         item("AI providers",w._open_providers)

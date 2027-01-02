@@ -350,13 +350,13 @@ class Projects(QDialog):
                 raise ValueError('Mute Live first so your enrollment stays local.')
             if not speaker.MODEL.exists():
                 raise ValueError('Choose Set up Voice ID first.')
-            if self.approve('Record 15 seconds on your default microphone?', 'Keep Live muted. Speak continuously after Yes. Three five-second samples produce a local voiceprint. This replaces any previous print. Quit and relaunch afterwards.'):
+            if self.approve('Record 15 seconds on your default microphone?', 'Keep Live muted. Speak continuously after Yes. Three five-second samples produce a local voiceprint. This replaces any previous print. Voice ID applies immediately.'):
                 self.start(speaker.record)
             return
         if action=='Forget Voice ID':
-            if self.approve('Remove your local voiceprint?', 'Quit and restart afterwards. Remove JARVIS_VOICE_ID=1 if previously forced.'):
+            if self.approve('Remove your local voiceprint?', 'Remove JARVIS_VOICE_ID=1 if previously forced.'):
                 speaker.forget()
-                self.state.setText('Voiceprint removed. Quit and restart.')
+                self.state.setText('Voiceprint removed. Check Voice & identity in F8.')
             return
         if 'Pilot' in action:
             routines=self.desk.get(p,'routines',{})
