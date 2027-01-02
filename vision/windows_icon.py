@@ -25,7 +25,22 @@ def decorate(window):
         window.setWindowIcon(icon)
 
 
-def install():
+def shortcut_icon():
+    # A content-specific filename prevents a stale Shell icon after a logo change.
+    import hashlib
+    import tempfile
+    data = ICON.read_bytes()
+    folder = Path(os.environ["LOCALAPPDATA"]) / "JarvisAbhay" / "icons"
+    folder.mkdir(parents=True,exist_ok=True)
+    icon = folder / ("waveform-"+hashlib.sha256(data).hexdigest()[:16]+".ico")
+    if not icon.is_file() or icon.read_bytes()!=data:
+        with tempfile.NamedTemporaryFile(dir=folder,delete=False) as f:
+            f.write(data)
+        Path(f.name).replace(icon)
+    return icon
+
+
+def install(force=False):
     import pythoncom
     from win32com.shell import shell, shellcon
     from win32com.propsys import propsys, pscon
@@ -37,6 +52,7 @@ def install():
               Path(shell.SHGetFolderPath(0, shellcon.CSIDL_PROGRAMS, None, 0)))
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / "JARVIS.lnk"
+    icon = shortcut_icon()
     args = subprocess.list2cmdline(["-E", "-X", "utf8", str(ENTRY)])
     def new_link():
         return pythoncom.CoCreateInstance(shell.CLSID_ShellLink, None,
@@ -48,11 +64,11 @@ def install():
     def matches(link):
         store = link.QueryInterface(propsys.IID_IPropertyStore)
         return (Path(link.GetPath(0)[0]) == target and link.GetArguments() == args
-                and Path(link.GetIconLocation()[0]) == ICON
+                and Path(link.GetIconLocation()[0]) == icon
                 and store.GetValue(pscon.PKEY_AppUserModel_ID).GetValue() == APP_ID)
     if path.exists():
         existing = read_link()
-        if matches(existing):
+        if not force and matches(existing):
             return
         old = existing.GetArguments().lower()
         if not any(name in old for name in ("start-jarvis.cmd", "start-jarvis.pyw")):
@@ -62,11 +78,14 @@ def install():
     link.SetArguments(args)
     link.SetWorkingDirectory(str(ROOT))
     link.SetDescription("JARVIS AI Assistant")
-    link.SetIconLocation(str(ICON), 0)
+    link.SetIconLocation(str(icon), 0)
     store = link.QueryInterface(propsys.IID_IPropertyStore)
     store.SetValue(pscon.PKEY_AppUserModel_ID, propsys.PROPVARIANTType(APP_ID, pythoncom.VT_LPWSTR))
     store.Commit()
     link.QueryInterface(pythoncom.IID_IPersistFile).Save(str(path), True)
     if not matches(read_link()):
         raise RuntimeError("Shortcut verification failed")
+    import ctypes
+    # SHCNE_UPDATEITEM and SHCNF_PATHW. Refresh just this shortcut.
+    ctypes.windll.shell32.SHChangeNotify(0x2000, 0x0005, ctypes.c_wchar_p(str(path)), None)
     return True

@@ -55,6 +55,12 @@ class SettingsSheet(QFrame):
         layout.setContentsMargins(8,0,8,0)
         layout.setSpacing(3)
         header=QHBoxLayout()
+        import windows_icon
+        from PyQt6.QtGui import QIcon
+        self.logo = QLabel()
+        self.logo.setAccessibleName("JARVIS waveform")
+        self.logo.setPixmap(QIcon(str(windows_icon.ICON)).pixmap(32,32))
+        header.addWidget(self.logo)
         header.addWidget(QLabel("Settings"))
         header.addStretch()
         close=QPushButton("×")
@@ -153,8 +159,9 @@ class SettingsSheet(QFrame):
             def repair_shortcut():
                 import windows_icon
                 try:
-                    windows_icon.install()
-                    stage.notice("JARVIS shortcut verified in the Start menu")
+                    windows_icon.install(force=True)
+                    QMessageBox.information(self, "JARVIS shortcut refreshed",
+                        "The waveform icon is ready in Start. If the taskbar still shows the old icon, unpin it and pin JARVIS again from Start.")
                 except FileExistsError:
                     stage.notice("A different shortcut already uses the name JARVIS")
                 except Exception:

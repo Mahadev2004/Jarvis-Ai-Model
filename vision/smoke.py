@@ -34,6 +34,11 @@ def check():
         if os.name=="nt" and os.getenv("GITHUB_ACTIONS")=="true":
             import windows_icon
             assert windows_icon.install() is None
+            assert windows_icon.install(force=True)
+            assert windows_icon.install() is None
+            assert windows_icon.shortcut_icon().read_bytes()==windows_icon.ICON.read_bytes()
+            assert not stage.settings_popup.logo.pixmap().isNull()
+            print("Waveform icon and shortcut refresh verified",flush=True)
             assert not win.windowIcon().pixmap(32,32).isNull()
             print("JARVIS icon and shortcut identity verified")
             import wake_bridge
