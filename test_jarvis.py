@@ -30,10 +30,18 @@ class DesktopTests(unittest.TestCase):
     @patch("urllib.request.urlopen", side_effect=AssertionError("unexpected network"))
     @patch("jarvis.subprocess.call", return_value=0)
     def test_offline_entrypoints(self, call, network):
-        for mode, name in [("lite","console_lite.py"),("offline","main.py")]:
-            with patch("sys.argv", ["jarvis.py", mode]):
-                self.assertEqual(jarvis.main(), 0)
-                call.assert_called_with([jarvis.sys.executable, name], cwd=jarvis.ROOT)
+        with tempfile.TemporaryDirectory() as temp, patch.object(jarvis,"ROOT",Path(temp)), \
+             patch.object(sys,"prefix",sys.base_prefix):
+            classic=Path(temp)/".venv-classic"/("Scripts/python.exe" if jarvis.os.name=="nt" else "bin/python")
+            for installed in (False,True):
+                if installed:
+                    classic.parent.mkdir(parents=True)
+                    classic.touch()
+                for mode,name in [("lite","console_lite.py"),("offline","main.py")]:
+                    with patch("sys.argv",["jarvis.py",mode]):
+                        self.assertEqual(jarvis.main(),0)
+                        expected=str(classic) if installed else sys.executable
+                        call.assert_called_with([expected,name],cwd=jarvis.ROOT)
 
     @patch("jarvis.usable", return_value=True)
     def test_live_reuses_install(self, usable):
