@@ -184,7 +184,9 @@ def main():
     if mode == "setup":
         return setup()
     if mode in {"lite", "offline"}:
-        return subprocess.call([sys.executable, "console_lite.py" if mode=="lite" else "main.py"], cwd=ROOT)
+        classic = ROOT / ".venv-classic" / ("Scripts/python.exe" if os.name=="nt" else "bin/python")
+        interpreter = str(classic) if classic.is_file() and sys.prefix==sys.base_prefix else sys.executable
+        return subprocess.call([interpreter, "console_lite.py" if mode=="lite" else "main.py"], cwd=ROOT)
     if mode in {"live", "console"} and (not LIVE.exists() or not usable(
             "PyQt6", "sounddevice", "numpy", "fastapi", "playwright", "pypdf", "sympy", "keyring")):
         setup()

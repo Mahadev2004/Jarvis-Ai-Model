@@ -113,13 +113,19 @@ These ship alongside the MARK desktop tools. The names link the user-facing feat
 
 ## Classic offline
 
+On Windows run **Setup-TinyASR.cmd** once while connected, then **Start-Offline.cmd** whenever you want offline voice. Close and reopen JARVIS after setup. If you install Live later, rerun setup to enable its local speech provider. There is no separate server. Existing Gemini Live sessions keep their selected provider. This does not switch an active Gemini call to offline mode on a network outage.
+
+[TinyASR](https://github.com/dkaraush/tinyasr/tree/82df8aaa266baacd80f54f80459028dd24e55b31) (Apache 2.0) provides English and Hindi speech recognition, with TinyLID selecting one language per turn. Mixed-language speech can be less reliable. The setup caches approximately 69 MiB of compressed assets including Silero VAD, the WebAssembly decoder and the upstream license under JarvisAbhay/tinyasr in local app data. The installer verifies each file against a pinned Git blob. Recognition uses in-memory 16 kHz mono audio with no network access. The Windows setup adds a separate Wasmtime runtime for the desktop local speech provider.
+
+Set `JARVIS_STT=auto` (default) for TinyASR first and cached faster-whisper on errors, `tinyasr` to require TinyASR or `whisper` to keep the previous engine. To prepare Whisper separately, install `faster-whisper`, set `JARVIS_STT=whisper` and run `python main.py --prepare`. Silent turns do not trigger a second recognizer. Lite dictation also uses this local selection. TinyASR transcribes speech only. The wake word, command router, optional chat model and installed voices are separate.
+
 Try `python main.py --text` and type `18 plus 24`. It should print `42`. Type `quit` to exit. For a local voice session, create a separate environment.
 
 ```sh
 python -m venv .venv-classic
 ```
 
-On Windows PowerShell, activate with `.\.venv-classic\Scripts\Activate.ps1`. On macOS or Linux, use `source .venv-classic/bin/activate`. While you have internet access, install the voice dependencies and cache Whisper.
+On Windows PowerShell, activate with `.\.venv-classic\Scripts\Activate.ps1`. On macOS or Linux, use `source .venv-classic/bin/activate`. While you have internet access, install the voice dependencies and cache TinyASR.
 
 ```sh
 python -m pip install -r requirements-offline.txt
@@ -146,7 +152,7 @@ Classic keeps inference local after preparation. It does not fall back to Gemini
 
 ### What changed under the hood
 
-- I adapted MARK LVIII’s speech detection to process 20 ms frames. It buffers the start of a word, waits for 700 ms of quiet after speech and caps a turn at 15 seconds. It sends audio directly to Whisper in memory.
+- I adapted MARK LVIII’s speech detection to process 20 ms frames. It buffers the start of a word, waits for 700 ms of quiet after speech and caps a turn at 15 seconds. It sends audio to the selected local recognizer in memory.
 - I kept the local command router and wake-word aliases. App shortcuts and simple arithmetic bypass chat. Face recognition loads on demand. The router now passes the actual user prompt to the chat model.
 - I removed an idle background thread from Classic because the active brain had no learning callback. The first chat question loads the GGUF model, and a timer frees it after inactivity.
 
@@ -296,7 +302,7 @@ The console opens on a temporary loopback port. Keep the terminal open and press
 
 Install only the features you need in a virtual environment. Download model files separately before going offline.
 
-- **Dictation** — Install `python -m pip install faster-whisper sounddevice`. Set `JARVIS_WHISPER` to a local faster-whisper model directory or pre-cache the default tiny model. The mic records five seconds on the host. Review the transcript before sending.
+- **Dictation** — Use the Classic offline setup above or install faster-whisper and sounddevice with a cached Whisper model. The mic records five seconds on the host. Review the transcript before sending.
 - **Chat** — Install `python -m pip install llama-cpp-python`. Set `JARVIS_GGUF` to a compatible local instruct GGUF file. A small quantized model is a better starting point on a memory-constrained laptop. The fallback path is `models/llm/Llama-3-8B-Instruct.Q4_K_M.gguf`. Type “ask explain recursion in two sentences”. Each request is independent.
 
 Lite releases its optional models after each request. It has no continuous listening, spoken replies or phone link.

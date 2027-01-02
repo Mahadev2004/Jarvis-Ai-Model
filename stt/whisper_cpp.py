@@ -58,7 +58,7 @@ class WhisperSTT:
     def transcribe_file(self, wav_path):
         # faster-whisper accepts a path or an in-memory mono float32 array.
         parts, _ = self.load().transcribe(
-            wav_path, language=None if self.lang == "auto" else self.lang,
+            wav_path, language=None if self.lang == "auto" else self.lang.split("-")[0],
             initial_prompt="Jarvis, Sakha, Calculator, Brave, Chrome, WhatsApp, Notepad.",
             beam_size=int(os.getenv("JARVIS_BEAM", "1")), condition_on_previous_text=False, vad_filter=True,
             vad_parameters={"min_silence_duration_ms": 350},

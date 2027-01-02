@@ -6,7 +6,7 @@ import threading
 import time
 
 from skills.router import IntentRouter
-from stt.whisper_cpp import WhisperSTT
+from stt.offline import OfflineSpeech
 from tts.tts_pyttsx3 import SimpleTTS
 
 WAKE = re.compile(r"\b(?:hey[ ,]+)?(?:jarvis|jervis|darvis|derrish|douglas|sakha|जार्विस|सखा)\b", re.I)
@@ -71,16 +71,17 @@ class LocalChat:
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--text", action="store_true", help="Keyboard and console only")
-    parser.add_argument("--prepare", action="store_true", help="Download/cache Whisper before going offline")
+    parser.add_argument("--prepare", action="store_true", help="Prepare local speech models while connected")
     args = parser.parse_args()
-    stt = WhisperSTT(lang=os.getenv("JARVIS_LANGUAGE", "auto"))
+    stt = OfflineSpeech()
     if args.prepare:
         stt.load(download=True)
-        print("Whisper is ready:", stt.name)
+        print("Offline speech ready:", "TinyASR" if stt.tiny else stt.name)
         return
     if not args.text:
         try:
             stt.load()
+            print("Offline speech:", "TinyASR" if stt.tiny else "Whisper")
         except Exception as exc:
             raise SystemExit(f"Voice unavailable: {exc}\nRun python main.py --prepare while online or use --text.")
     chat = LocalChat(int(os.getenv("JARVIS_IDLE_SECONDS", "120")))

@@ -15,14 +15,12 @@ def model_request(action, text):
     # Short-lived processes keep voice and language weights out of RAM between turns.
     if action == "voice":
         import sounddevice as sd
-        from faster_whisper import WhisperModel
+        from stt.offline import OfflineSpeech
 
         audio = sd.rec(5 * 16000, samplerate=16000, channels=1, dtype="float32")
         sd.wait()
-        model = WhisperModel(os.getenv("JARVIS_WHISPER", "tiny"), device="cpu",
-                             compute_type="int8", cpu_threads=3, local_files_only=True)
-        segments, _ = model.transcribe(audio[:, 0], beam_size=1, vad_filter=True)
-        return " ".join(s.text.strip() for s in segments)
+        model = OfflineSpeech(model_size=os.getenv("JARVIS_WHISPER", "tiny"))
+        return model.transcribe_file(audio[:, 0])
     if action == "chat":
         from llama_cpp import Llama
 

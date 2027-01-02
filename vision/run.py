@@ -16,6 +16,11 @@ if __name__ == "__main__":
         instance,restore_marker=signin.single_instance(widget)
     sys.path.insert(0, str(Path.cwd()))
     import main
+    import local_speech
+    try:
+        local_speech.install()
+    except ImportError as exc:
+        print("TinyASR integration unavailable:",exc)
     import speaker
     if speaker.PRINT.exists() or os.getenv("JARVIS_VOICE_ID")=="1":
         import voice_filter
