@@ -13,6 +13,7 @@ def launch():
         camera = Path(__file__).with_name("air_camera.py")
         subprocess.run([jarvis.PYTHON, "-I", "-X", "utf8", camera, "--prepare"], check=True, timeout=480)
         subprocess.run([PYTHON, "-I", "-X", "utf8", camera, "--test"], check=True, timeout=120)
+        subprocess.run([PYTHON, "-I", "-X", "utf8", camera.with_name("replay_camera.py"), "--build"], check=True, timeout=90)
         subprocess.run([sys.executable, "-m", "unittest", "test_air"], cwd=jarvis.ROOT, check=True)
     subprocess.run([jarvis.PYTHON, "-X", "utf8", __file__, "--inside"],
                    cwd=jarvis.LIVE, check=True, timeout=120)
@@ -109,17 +110,29 @@ def check():
                 assert stage.air.automatic and stage.air.pointer is not None
                 stage.air.stop()
             if os.getenv("GITHUB_ACTIONS")=="true":
-                # Exercise the real process pipe, JPEG, OpenCV and MediaPipe, without a webcam.
-                stage.air.simulate=True
-                stage.air.start(practice=True)
-                for _ in range(250):
-                    QTest.qWait(100)
-                    if stage.air.active and view.mode=="Practice" and not view.image.isNull():break
-                assert stage.air.active and view.mode=="Practice", (stage.note,view.status,stage.air.failure)
-                assert view.image.width()==256 and view.isVisible()
-                stage.air.stop()
-                stage.air.simulate=False
-                assert view.isHidden()
+                # Physical capture is the only substituted input. Spy on OS calls
+                # so the click exercises the normal live path without moving the runner's mouse.
+                import win32api
+                replay=str(Path(__file__).with_name("replay_camera.py"))
+                with patch("air_button.WORKER",replay), patch.object(win32api,"SetCursorPos") as move, \
+                        patch.object(win32api,"mouse_event"), patch("air_button.shortcut",return_value=True) as keys:
+                    point=stage.air.geometry().center()
+                    assert stage.childAt(point) is stage.air
+                    QTest.mouseClick(stage.air,Qt.MouseButton.LeftButton)
+                    seen=set()
+                    for _ in range(400):
+                        QTest.qWait(50)
+                        seen.add((view.mode,view.status,view.action))
+                        if move.called and keys.called:break
+                        if stage.air.proc is None:break
+                    print("Camera replay:",stage.note,sorted(seen),move.call_count,
+                          [call.args[0] for call in keys.call_args_list],flush=True)
+                    assert stage.air.active and stage.air.automatic and view.isVisible()
+                    assert view.image.width()==256 and any(m=="Auto" and s=="Hand tracked" for m,s,_ in seen)
+                    assert move.called and keys.called and keys.call_args.args[0]=="back"
+                    QTest.mouseClick(stage.air,Qt.MouseButton.LeftButton)
+                    assert stage.air.proc is None and view.isHidden() and view.image.isNull()
+                    assert stage.air.pointer is None and not stage.air.guard.isActive()
                 from camera_check import Check
                 check=Check()
                 check.show()
