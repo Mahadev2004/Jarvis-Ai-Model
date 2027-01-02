@@ -57,14 +57,17 @@ final class Peer {
             .putString("iv",Base64.encodeToString(aes.getIV(),2)).putString("wrapped",Base64.encodeToString(wrapped,2)).commit();
         session="";after=0;
     }
+    static final ThreadLocal<String> binding=new ThreadLocal<>();
     static JSONObject call(Context c,String op,JSONObject body)throws Exception{
         SharedPreferences p=prefs(c);
         String fingerprint=p.getString("pin","");
+        String wrapped=p.getString("wrapped","");
+        if(binding.get()!=null&&!binding.get().equals(wrapped))throw new IOException("Pairing changed");
         if(base(c).isEmpty())throw new IOException("Scan your laptop QR first.");
         Cipher aes=Cipher.getInstance("AES/GCM/NoPadding");
         aes.init(Cipher.DECRYPT_MODE,key(),new GCMParameterSpec(128,Base64.decode(p.getString("iv",""),2)));
         String token=new String(aes.doFinal(Base64.decode(p.getString("wrapped",""),2)),StandardCharsets.UTF_8);
-        if(!fingerprint.equals(p.getString("pin","")))throw new IOException("Pairing changed");
+        if(!fingerprint.equals(p.getString("pin",""))||!wrapped.equals(p.getString("wrapped","")))throw new IOException("Pairing changed");
         return send(base(c),fingerprint,token,op,body);
     }
     static okhttp3.OkHttpClient tls;

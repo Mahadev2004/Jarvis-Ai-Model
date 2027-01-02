@@ -20,6 +20,7 @@ public class Lens extends Activity {
     final ExecutorService io=Executors.newSingleThreadExecutor();
     volatile boolean live=true;
     String mode;
+    String paired;
     ImageView frame;
     TextureView texture;
     TextView status;
@@ -36,6 +37,7 @@ public class Lens extends Activity {
     public void onCreate(Bundle state){
         super.onCreate(state);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON|WindowManager.LayoutParams.FLAG_SECURE);
+        paired=Peer.prefs(this).getString("wrapped","");
         mode=getIntent().getStringExtra("mode");
         if(mode==null){finish();return;}
         LinearLayout layout=new LinearLayout(this);layout.setOrientation(LinearLayout.VERTICAL);layout.setBackgroundColor(0xff0b1024);
@@ -48,6 +50,8 @@ public class Lens extends Activity {
         HorizontalScrollView strip=new HorizontalScrollView(this);controls=new LinearLayout(this);strip.addView(controls);layout.addView(strip);
         controls.addView(button("Stop",v->finish()));
         setContentView(layout);
+        io.execute(()->Peer.binding.set(paired));
+        input.execute(()->Peer.binding.set(paired));
         if(mode.equals("desktop")||mode.equals("webcam")){
             if(getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE))
                 controls.addView(button("Float",v->{try{enterPictureInPictureMode(new PictureInPictureParams.Builder().build());}catch(Exception ignored){}}));
@@ -153,6 +157,13 @@ public class Lens extends Activity {
     }
     void view(){
         try{
+            if(mode.equals("webcam")&&!Peer.call(this,"webcam_request",new JSONObject()).optBoolean("enabled")){
+                note("Waiting for laptop approval · F8 → Link controls → Share webcam");
+                for(int i=0;i<22&&live;i++){
+                    Thread.sleep(2000);
+                    if(Peer.call(this,"health",new JSONObject()).getJSONArray("enabled").toString().contains("\"webcam\""))break;
+                }
+            }
             while(live){
                 String data=Peer.call(this,"display",new JSONObject().put("kind",mode)).getString("data");
                 if(!data.isEmpty()){

@@ -34,14 +34,16 @@ final class Share {
     interface Job{void run()throws Exception;}
     void run(Job job){
         if(busy){status("A transfer is running.");return;}
-        last=()->run(job);busy=true;pause=false;
+        String paired=Peer.prefs(h).getString("wrapped","");
+        last=()->{if(paired.equals(Peer.prefs(h).getString("wrapped","")))run(job);else status("Pairing changed. Select files again.");};
+        busy=true;pause=false;
         final String pin=Peer.prefs(h).getString("pin","");
         work.execute(()->{
             try{
                 if(pin.isEmpty()||!pin.equals(Peer.prefs(h).getString("pin","")))throw new IOException("Pair your laptop first.");
-                job.run();
+                Peer.binding.set(paired);job.run();
             }catch(Exception e){status(pause?"Paused · choose Resume":Peer.problem(e)+" · retry in Share");}
-            finally{busy=false;}
+            finally{Peer.binding.remove();busy=false;}
         });
     }
     void menu(){
@@ -191,7 +193,7 @@ final class Share {
                 long at=file.length();file.seek(at);
                 while(at<size){
                     if(pause)throw new IOException("Paused");
-                    JSONObject chunk=Peer.call(h,"pull",new JSONObject().put("id",id).put("offset",at));
+                    JSONObject chunk=Peer.call(h,"pull",new JSONObject().put("limit",Device.chunk(h)).put("id",id).put("offset",at));
                     byte[] data=Base64.decode(chunk.getString("data"),2);
                     if(data.length==0||at+data.length>size||!hash(data).equals(chunk.getString("sha")))throw new IOException("Invalid file block.");
                     file.write(data);at+=data.length;status("Receiving "+name+" · "+100*at/size+"%");

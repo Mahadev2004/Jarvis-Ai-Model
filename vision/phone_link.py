@@ -145,6 +145,11 @@ class Link:
                 self.last=now
                 if op in OPS:
                     return self.exchange.dispatch(op,body)
+                if op=="shortcut":
+                    action=body.get("action")
+                    if not isinstance(action,str) or action not in DESTINATIONS:raise HTTPException(400)
+                    if not self.exchange.active("media"):raise HTTPException(403)
+                    return {"result":launch(action)}
                 if op=="poll":
                     battery=body.get("battery",-1)
                     if type(battery)==int and 0<=battery<=100:self.battery=battery

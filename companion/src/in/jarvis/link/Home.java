@@ -315,7 +315,11 @@ public class Home extends Activity {
         String text=entry.getText().toString().trim();
         switch(text.toLowerCase(Locale.ROOT).replaceFirst("^jarvis[, ]+","")){
             case "share files":case "send files":share.menu();return;
-            case "use phone camera":case "share screen":case "use phone mic":controls.vision();return;
+            case "show laptop camera":case "view laptop webcam":case "use phone camera":case "share screen":case "use phone mic":controls.vision();return;
+            case "open phone link":case "open mobile devices":case "open windows camera":case "open camera settings":case "open clipboard settings":
+                String shortcut=text.toLowerCase(Locale.ROOT).replaceFirst("^jarvis[, ]+","").substring(5).replace(' ','_');
+                Peer.io.execute(()->{try{share.status(Peer.call(this,"shortcut",new JSONObject().put("action",shortcut)).getString("result"));}
+                    catch(Exception e){share.status(Peer.problem(e));}});return;
             case "media controls":controls.media();return;
         }
         if(text.isEmpty()||text.length()>1200){line("Link","Enter 1–1200 characters.");return;}

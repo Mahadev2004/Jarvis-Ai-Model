@@ -24,6 +24,13 @@ jobs:
       - run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;35.0.0"
           bash companion/build.sh
+          cd companion
+          gradle --no-daemon --console plain assembleReleaseAndroidTest
+          cp build/outputs/apk/androidTest/release/*.apk ../tests.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bridge-test-only
+          path: tests.apk
       - uses: actions/upload-artifact@v4
         with:
           name: JARVIS-Link-review
@@ -34,6 +41,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: python3 -m pip install fastapi uvicorn
+      - uses: actions/download-artifact@v4
+        with:
+          name: bridge-test-only
       - uses: actions/download-artifact@v4
         with:
           name: JARVIS-Link-review
@@ -58,3 +75,4 @@ jobs:
             sleep 2
             adb shell uiautomator dump /sdcard/share.xml
             adb shell cat /sdcard/share.xml | grep -qi 'folder'
+            bash companion/test_bridge.sh

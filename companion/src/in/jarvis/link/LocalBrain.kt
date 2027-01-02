@@ -60,7 +60,7 @@ internal object LocalBrain {
                             } finally { tmp.delete() }
                         } else {
                             val cpu=Backend.CPU()
-                            val e=Engine(EngineConfig(file.path,cpu,visionBackend=cpu,maxNumTokens=4096,cacheDir=h.cacheDir.path))
+                            val e=Engine(EngineConfig(file.path,cpu,visionBackend=cpu,maxNumTokens=if(Device.tier(h)==0) 2048 else 4096,cacheDir=h.cacheDir.path))
                             try {
                                 e.initialize()
                                 e.createConversation(ConversationConfig()).use { chat ->

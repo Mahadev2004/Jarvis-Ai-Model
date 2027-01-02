@@ -31,6 +31,8 @@ public class Projection extends Service {
             worker=new HandlerThread("LinkFrames");worker.start();
             DisplayMetrics dm=getResources().getDisplayMetrics();int h=Device.width(this),w=Math.max(160,h*dm.widthPixels/dm.heightPixels);
             reader=ImageReader.newInstance(w,h,PixelFormat.RGBA_8888,3);active=true;
+            String paired=Peer.prefs(this).getString("wrapped","");
+            new Handler(worker.getLooper()).post(()->Peer.binding.set(paired));
             reader.setOnImageAvailableListener(source->{
                 try(Image image=source.acquireLatestImage()){
                     if(!active||image==null||SystemClock.elapsedRealtime()-last<220)return;

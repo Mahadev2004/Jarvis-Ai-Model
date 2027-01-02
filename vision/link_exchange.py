@@ -17,7 +17,7 @@ from fastapi import HTTPException
 
 LIMIT = 196608
 MAX = 1024**3
-OPS = {"ollama","offer","push","finish","catalog","pull","clip","paste","display","stream","input","health"}
+OPS = {"webcam_request","ollama","offer","push","finish","catalog","pull","clip","paste","display","stream","input","health"}
 MEDIA = {"play","next","previous","louder","quieter","mute","lock","ring"}
 STREAMS = {"camera","screen","mic"}
 INPUT = {"move","tap","scroll","text","enter","backspace"}
@@ -60,6 +60,7 @@ class Exchange:
         for _,_,part in getattr(self,"uploads",{}).values():
             try:part.unlink(missing_ok=True)
             except OSError:pass
+        self.requested=0
         self.grants={}
         self.frames={}
         self.events=queue.Queue(32)
@@ -97,6 +98,12 @@ class Exchange:
             return ident
 
     def dispatch(self,op,b):
+        if op=="webcam_request":
+            if not self.active("webcam"):
+                if self.requested and time.monotonic()-self.requested<45:reject(429)
+                self.requested=time.monotonic()
+                self.link.notify("Phone requests webcam · approve in F8 → Link controls → Share webcam")
+            return {"enabled":self.active("webcam")}
         if op=="health":
             return dict(version=6,ready=True,enabled=[k for k in self.grants if self.active(k)])
         if op=="catalog":
@@ -114,7 +121,9 @@ class Exchange:
                 s=os.fstat(f.fileno())
                 if (s.st_size,s.st_mtime_ns,s.st_ino)!=(stamp.st_size,stamp.st_mtime_ns,stamp.st_ino):reject(409)
                 f.seek(offset)
-                data=f.read(LIMIT)
+                count=b.get("limit",LIMIT)
+                if type(count)!=int or not 1<=count<=LIMIT:reject()
+                data=f.read(count)
             return dict(data=base64.b64encode(data).decode(),sha=hashlib.sha256(data).hexdigest())
         if op in ("offer","push","finish"):
             if not self.active("files"):reject(403)
