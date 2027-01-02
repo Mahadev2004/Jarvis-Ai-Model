@@ -2,7 +2,7 @@ name: Offline TinyASR
 on:
   push:
     branches: [main, integration/assistant-workspace]
-    paths: ['stt/**','main.py','vision/local_speech.py','test_tinyasr.py','Setup-TinyASR.cmd','.github/workflows/tinyasr.yml']
+    paths: ['vision/*wake*.py','vision/live_fallback.py','test_live_fallback.py','stt/**','main.py','vision/local_speech.py','test_tinyasr.py','Setup-TinyASR.cmd','.github/workflows/tinyasr.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -25,6 +25,10 @@ jobs:
           $format = New-Object System.Speech.AudioFormat.SpeechAudioFormatInfo(16000, [System.Speech.AudioFormat.AudioBitsPerSample]::Sixteen, [System.Speech.AudioFormat.AudioChannel]::Mono)
           $voice.SetOutputToWaveFile("$pwd\sample.wav", $format)
           $voice.Speak('Jarvis, please open the calculator on my computer.')
+          $voice.SetOutputToWaveFile("$pwd\hey.wav", $format)
+          $voice.Speak('Hey Jarvis')
+          $voice.SetOutputToWaveFile("$pwd\other.wav", $format)
+          $voice.Speak('The weather is clear today. Please open the calculator.')
           $voice.Dispose()
       - name: Run the Windows installer
         shell: cmd
@@ -40,3 +44,10 @@ jobs:
       - name: Decode from memory with downloads disabled
         shell: cmd
         run: .venv-classic\Scripts\python.exe -m stt.verify_tinyasr sample.wav
+
+      - name: Load and test the real Hey Jarvis model
+        shell: cmd
+        run: |
+          .venv-classic\Scripts\python.exe vision\wake_bridge.py
+          if errorlevel 1 exit /b 1
+          .venv-classic\Scripts\python.exe vision\check_wake.py hey.wav other.wav
