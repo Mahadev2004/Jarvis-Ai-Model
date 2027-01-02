@@ -33,6 +33,7 @@ if __name__ == "__main__":
                     import ctypes
                     ctypes.windll.user32.MessageBoxW(None, "JARVIS update recovery needs attention. Close other apps and relaunch. Backups are under %LOCALAPPDATA%\\JarvisAbhay\\updates.", "JARVIS", 0x10)
                     sys.exit(1)
+        windows_icon.last_pin_status = windows_icon.sync_pin()
         if not widget:
             try:
                 if windows_icon.install():

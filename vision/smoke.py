@@ -19,6 +19,44 @@ def launch():
                    cwd=jarvis.LIVE, check=True, timeout=120)
 
 
+def check_taskbar_link():
+    import windows_icon as icons
+    from win32com.client import Dispatch
+    from tempfile import TemporaryDirectory
+    from unittest.mock import patch
+    with TemporaryDirectory() as tmp, patch.object(icons,"pin_folder",return_value=Path(tmp)):
+        folder = Path(tmp)
+        shell = Dispatch("WScript.Shell")
+        assert icons.repair_pin()=="missing"
+        pin = folder/"JARVIS.lnk"
+        shortcut = shell.CreateShortcut(str(pin))
+        shortcut.TargetPath = os.environ["ComSpec"]
+        shortcut.WorkingDirectory = str(icons.ROOT)
+        shortcut.Arguments = '/d /c "'+str(icons.ROOT/"Start-JARVIS.cmd")+'"'
+        shortcut.WindowStyle = 7
+        shortcut.Save()
+        del shortcut
+        before = pin.read_bytes()
+        other = folder/"JARVIS (2).lnk"
+        foreign = shell.CreateShortcut(str(other))
+        foreign.TargetPath = os.environ["ComSpec"]
+        foreign.Arguments = "/d /c echo other"
+        foreign.Save()
+        del foreign
+        unrelated = other.read_bytes()
+        assert icons.repair_pin()=="updated"
+        fixed = shell.CreateShortcut(str(pin))
+        assert fixed.TargetPath.lower().endswith("pythonw.exe")
+        assert "Start-JARVIS.pyw" in fixed.Arguments and fixed.WindowStyle==1
+        assert str(icons.shortcut_icon()).lower() in fixed.IconLocation.lower()
+        assert other.read_bytes()==unrelated
+        assert icons.repair_pin()=="current"
+        assert icons.repair_pin(force=True)=="current"
+        backup = Path(os.environ["LOCALAPPDATA"])/"JarvisAbhay"/"shortcut-backups"
+        assert any(p.read_bytes()==before for p in backup.glob("*.lnk.bak"))
+        print("Taskbar migration, backup and unrelated link verified",flush=True)
+
+
 def check():
     import runpy
     sys.path.insert(0, str(Path.cwd()))
@@ -39,6 +77,7 @@ def check():
             assert windows_icon.shortcut_icon().read_bytes()==windows_icon.ICON.read_bytes()
             assert not stage.settings_popup.logo.pixmap().isNull()
             print("Waveform icon and shortcut refresh verified",flush=True)
+            check_taskbar_link()
             assert not win.windowIcon().pixmap(32,32).isNull()
             print("JARVIS icon and shortcut identity verified")
             import wake_bridge

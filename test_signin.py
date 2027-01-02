@@ -42,3 +42,18 @@ if (($s.TargetPath -ne $env:JV_PYTHON) -or ($s.WorkingDirectory -ne $env:JV_LIVE
                          JV_ARGUMENTS=f'-E -X utf8 "{entry}" --widget'))
             signin.configure(folder,False,pythonw,entry,root)
             self.assertFalse(link.exists())
+
+
+class LegacyPin(TestCase):
+    @patch.dict(os.environ, {"SystemRoot": "C:/Windows"})
+    def test_jarvis_only(self):
+        from vision.windows_icon import owns_pin
+        root = "C:/Sahil/Jarvis-Ai-Model-main"
+        cmd = "C:/Windows/System32/cmd.exe"
+        self.assertTrue(owns_pin(cmd, '/d /c "'+root+'/Start-JARVIS.cmd"', "",root))
+        self.assertTrue(owns_pin(cmd,"/d /c Start-JARVIS.cmd",root,root))
+        self.assertFalse(owns_pin(cmd,"/d /c Start-JARVIS.cmd","C:/Other",root))
+        self.assertFalse(owns_pin(cmd,"/d /c Start-JARVIS.cmd & echo test",root,root))
+        self.assertFalse(owns_pin(cmd,"",root,root))
+        self.assertFalse(owns_pin("C:/Other/cmd.exe","/d /c Start-JARVIS.cmd",root,root))
+        self.assertFalse(owns_pin(cmd,'/c "C:/Other/Start-JARVIS.cmd"',root,root))

@@ -156,17 +156,22 @@ class SettingsSheet(QFrame):
             layout.addWidget(auto)
             category("WINDOWS")
             self.diagnostics = item("System checks", lambda: show_saved(stage))
+            self.pin_status = QLabel(getattr(windows_icon,"last_pin_status",""))
+            self.pin_status.setWordWrap(True)
+            self.pin_status.setStyleSheet("color:#c4c7e4; font:12px 'Segoe UI'")
             def repair_shortcut():
-                import windows_icon
                 try:
                     windows_icon.install(force=True)
-                    QMessageBox.information(self, "JARVIS shortcut refreshed",
-                        "The waveform icon is ready in Start. If the taskbar still shows the old icon, unpin it and pin JARVIS again from Start.")
+                    windows_icon.last_pin_status = windows_icon.sync_pin(force=True)
+                    self.pin_status.setText(windows_icon.last_pin_status)
+                    QMessageBox.information(self,"JARVIS shortcut refreshed",
+                        "The waveform icon is ready in Start. "+windows_icon.last_pin_status)
                 except FileExistsError:
                     stage.notice("A different shortcut already uses the name JARVIS")
                 except Exception:
                     stage.notice("Check Python and extract the full update, then retry")
             item("Repair shortcut", repair_shortcut)
+            layout.addWidget(self.pin_status)
             self.above = QCheckBox("Keep widget above other apps")
             self.above.setChecked(stage.settings.value("widgetAboveApps", True, type=bool))
             self.above.toggled.connect(lambda on:stage.settings.setValue("widgetAboveApps",on))
