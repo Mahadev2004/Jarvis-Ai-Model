@@ -31,6 +31,10 @@ class Hold(Exception):
     """A safe reason to defer an update."""
 
 
+class Retryable(Hold):
+    """A fresh download can fix this without overriding a safety decision."""
+
+
 def managed(name):
     parts = name.split("/")
     if (not re.fullmatch(r"[A-Za-z0-9_./ +@()-]+",name)
@@ -102,6 +106,8 @@ def gate(sha,previous):
     runs = api("actions/runs?branch=main&event=push&head_sha="+sha)["workflow_runs"]
     tests = [r for r in runs if r["head_sha"]==sha and r["head_branch"]=="main"
              and r["event"]=="push" and r["path"]==".github/workflows/windows-install.yml"]
+    if tests and tests[0]["conclusion"] not in (None,"success"):
+        raise Hold("Windows tests did not pass for "+sha[:8]+". The installed version is unchanged.")
     if not tests or tests[0]["conclusion"]!="success":
         raise Hold("Waiting for Windows tests on "+sha[:8]+". Will retry next launch.")
     if api("compare/"+previous+"..."+sha+"?per_page=1")["status"]!="ahead":
@@ -111,7 +117,7 @@ def gate(sha,previous):
 def snapshot(sha):
     tree = api("git/trees/"+sha+"?recursive=1")
     if tree.get("truncated"):
-        raise Hold("Incomplete file list. Will retry next launch.")
+        raise Retryable("Incomplete file list. Will retry next launch.")
     hashes = {x["path"]:x["sha"] for x in tree["tree"]
               if x["type"]=="blob" and x["mode"] in ("100644","100755") and managed(x["path"])}
     if len({n.casefold() for n in hashes})!=len(hashes) or not {
@@ -126,7 +132,7 @@ def snapshot(sha):
         for name,h in hashes.items():
             body = z.read("Jarvis-Ai-Model-"+sha+"/"+name)
             if blob(body)!=h:
-                raise Hold("File verification failed. Will retry next launch.")
+                raise Retryable("File verification failed. Will retry next launch.")
             files[name]=body
     return files
 
@@ -279,23 +285,79 @@ def update(progress=lambda message:None):
     return True,"Updated to "+sha[:8]
 
 
-def startup(widget):
+def receipt():
+    """Read the old manifest from the backup, including updates from older launchers."""
+    fallback = "Installed version "+version()+".", ""
     try:
-        restore()
-    except Exception:
-        raise SystemExit("Update recovery blocked. Review backups in "+str(HOME))
-    if os.getenv("GITHUB_ACTIONS")=="true" or os.environ.pop("JARVIS_RELOADED","")=="1":
-        return
+        now = installed()
+        snapshots = sorted((p for p in HOME.iterdir() if p.name.isdigit()),key=lambda p:int(p.name),reverse=True)
+        if not snapshots:
+            return fallback
+        before = json.loads((snapshots[0]/"app"/STAMP).read_text(encoding="utf8"))
+        if not SHA.fullmatch(before["sha"]) or before["sha"]==now["sha"]:
+            return fallback
+        old,new = before["files"],now["files"]
+        rows = []
+        for name in sorted(set(old)|set(new)):
+            if managed(name) and old.get(name)!=new.get(name):
+                verb = "Added" if name not in old else "Removed" if name not in new else "Updated"
+                rows.append(verb+"   "+name)
+        summary = before["sha"][:8]+"  →  "+now["sha"][:8]
+        summary += "\n"+str(len(rows))+" program file changes. Backup saved."
+        if "vision/update_popup.py" in new and "vision/update_popup.py" not in old:
+            summary += "\nNew update summaries and repair prompts are ready."
+        return summary,"\n".join(rows)
+    except (OSError,ValueError,KeyError,TypeError,AttributeError,Hold):
+        return fallback
+
+
+def attempt(widget):
     try:
         changed,message = update() if widget else interactive()
+        return changed,message,""
+    except Retryable as exc:
+        return False,str(exc),"retry"
     except Hold as exc:
-        changed,message = False,str(exc)
+        return False,str(exc),"hold"
     except OSError:
-        changed,message = False,"Update unavailable. Check connection and folder access."
+        return False,"Update unavailable. Check your connection and folder access.","retry"
     except Exception:
-        changed,message = False,"Update could not be verified. Will retry next launch."
+        return False,"The update could not be verified.","retry"
+
+
+def startup(widget,ask=None):
+    interrupted = (HOME/"pending.json").exists()
+    for tries in range(2):
+        try:
+            restore()
+            break
+        except Exception:
+            if not tries and ask and ask("Recovery paused",
+                    "Close apps using JARVIS files. Retry restoring the backup? Local edits will be kept.",
+                    "Retry recovery"):
+                continue
+            raise SystemExit("Update recovery blocked. Review backups in "+str(HOME))
+    if os.getenv("GITHUB_ACTIONS")=="true" or os.environ.pop("JARVIS_RELOADED","")=="1":
+        return
+    changed,message,issue = attempt(widget)
     if (HOME/"pending.json").exists():
-        raise SystemExit("Update needs recovery. Close other apps and restart JARVIS.")
+        if not ask or not ask("Update needs recovery",
+                "Close apps using JARVIS files. Restore the previous files now?", "Retry recovery"):
+            raise SystemExit("Recovery required.")
+        restore()
+        message,issue = "Previous files restored. Will retry on the next launch.","hold"
+    if ask and issue=="retry":
+        if ask("Update interrupted",message+" Retry the GitHub check, verify the download and install once?",
+               "Try repair"):
+            changed,message,issue = attempt(widget)
+            if (HOME/"pending.json").exists():
+                raise SystemExit("Recovery required.")
+            if not changed:
+                ask("Update still pending" if issue else "Check complete",message)
+    elif ask and issue=="hold":
+        ask("Update deferred",message)
+    elif interrupted and not changed and ask:
+        ask("Previous files restored",message)
     try:
         atomic(HOME/"status.txt",(time.strftime("%d %b %H:%M")+" · "+message).encode())
     except OSError:
@@ -325,7 +387,7 @@ def interactive():
             except Exception as e:
                 self.error = e
 
-    app = QApplication([])
+    app = QApplication.instance() or QApplication([])
     app.setQuitOnLastWindowClosed(False)
     box = QProgressDialog("Checking GitHub…","",0,0)
     box.setWindowTitle("JARVIS updates")
@@ -350,4 +412,7 @@ def interactive():
 
 
 if __name__ == "__main__":
-    sys.exit(20 if startup("--widget" in sys.argv) else 0)
+    def ask(*args):
+        from update_popup import ask as show
+        return show(*args)
+    sys.exit(20 if startup("--widget" in sys.argv,ask) else 0)

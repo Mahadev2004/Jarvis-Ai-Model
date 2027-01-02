@@ -209,6 +209,24 @@ def check():
                         assert sheet.update_message.text().startswith(expected), sheet.update_message.text()
                         assert sheet.isVisible()
             print("Settings version and manual update button verified",flush=True)
+            import update_popup
+            with patch.object(github_update,"receipt",return_value=("aaaa → bbbb","Added   vision/example.py")):
+                update_popup.show_receipt(stage)
+                popup = stage.update_receipt
+                QTest.qWait(50)
+                assert popup.isVisible() and "bbbb" in popup.summary.text()
+                assert "example.py" in popup.details.toPlainText()
+                popup.dismiss.click()
+            from PyQt6.QtCore import QTimer
+            for choice in ("repair","dismiss"):
+                def choose():
+                    active = ui._app.activeModalWidget()
+                    if isinstance(active,update_popup.UpdatePopup):
+                        getattr(active,choice).click()
+                QTimer.singleShot(100,choose)
+                answer = update_popup.ask("Update interrupted","Retry once?","Try repair")
+                assert answer == (choice=="repair")
+            print("Update receipt and repair choices verified",flush=True)
         stage.settings_popup.tints["Ocean"].click()
         stage.settings_popup.slider.setValue(113)
         assert stage.tint=="Ocean" and stage.opacity==142

@@ -109,3 +109,44 @@ class GithubUpdate(unittest.TestCase):
             self.assertIn("Waiting",gu.check_only())
             download.assert_not_called()
             self.assertEqual(gu.version(),"aaaaaaaa")
+
+    def test_receipt_from_previous_release(self):
+        gu.apply(self.prev,"b"*40,self.new)
+        summary,detail = gu.receipt()
+        self.assertIn("aaaaaaaa  →  bbbbbbbb",summary)
+        self.assertIn("Added   added.py",detail)
+        self.assertIn("Removed   gone.py",detail)
+        self.assertIn("Updated   vision/demo.py",detail)
+        self.assertNotIn("config.py",detail)
+
+    def test_retry_only_on_approval(self):
+        from unittest.mock import Mock
+        for approved in (True,False):
+            ask = Mock(return_value=approved)
+            with patch.dict("os.environ",{"GITHUB_ACTIONS":"false","JARVIS_RELOADED":""}),patch.object(
+                    gu,"update",side_effect=[TimeoutError(),(True,"Updated")]) as update:
+                self.assertEqual(gu.startup(True,ask),approved)
+                self.assertEqual(update.call_count,1+approved)
+                ask.assert_called_once()
+                self.assertEqual(ask.call_args.args[-1],"Try repair")
+
+    def test_second_failure_does_not_loop(self):
+        from unittest.mock import Mock
+        ask = Mock(return_value=True)
+        with patch.dict("os.environ",{"GITHUB_ACTIONS":"false","JARVIS_RELOADED":""}),patch.object(
+                gu,"update",side_effect=gu.Retryable("Incomplete download")) as update:
+            self.assertFalse(gu.startup(True,ask))
+            self.assertEqual(update.call_count,2)
+            self.assertEqual(ask.call_count,2)
+            self.assertEqual(ask.call_args.args[0],"Update still pending")
+
+    def test_no_prompt_if_current_and_no_repair_on_conflict(self):
+        from unittest.mock import Mock
+        ask = Mock(return_value=True)
+        with patch.dict("os.environ",{"GITHUB_ACTIONS":"false","JARVIS_RELOADED":""}),patch.object(
+                gu,"update",side_effect=[(False,"Up to date"),gu.Hold("Local edit")]) as update:
+            self.assertFalse(gu.startup(True,ask))
+            ask.assert_not_called()
+            self.assertFalse(gu.startup(True,ask))
+            ask.assert_called_once_with("Update deferred","Local edit")
+            self.assertEqual(update.call_count,2)

@@ -105,11 +105,12 @@ if __name__ == "__main__":
             self.vision=self._win.stage
             if os.name=='nt':
                 signin.watch(self._win,restore_marker)
+                from PyQt6.QtCore import QTimer
+                if os.environ.pop("JARVIS_UPDATED","")=="1":
+                    from update_popup import show_receipt
+                    QTimer.singleShot(900,lambda:show_receipt(self.vision,warning))
                 if not widget:
-                    from PyQt6.QtCore import QTimer
                     QTimer.singleShot(0,lambda:signin.register(self.vision))
-                    if os.getenv("JARVIS_UPDATED"):
-                        QTimer.singleShot(4500, lambda: self.vision.notice("GitHub update installed · see F8 → System checks"))
                     if shortcut_notice:
                         QTimer.singleShot(1200, lambda: self.vision.notice(shortcut_notice))
                     if warning:

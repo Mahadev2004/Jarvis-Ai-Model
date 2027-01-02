@@ -189,7 +189,10 @@ def preflight():
     worker.changed.connect(view.update_row)
     view.update_row("desktop", "Ready", CHECKS["desktop"][1])
 
+    retried = False
+
     def finish():
+        nonlocal retried
         for key,(state,_) in list(view.results.items()):
             if state not in DONE:
                 view.update_row(key,"Skipped","Check interrupted. Quit and relaunch.")
@@ -198,6 +201,25 @@ def preflight():
             save(view.results)
         except OSError:
             view.footer.setText("Could not save results. Check free disk space and folder permissions.")
+        if worker.result[1] and not retried and os.getenv("JARVIS_UPDATED")=="1":
+            from update_popup import ask
+            issues = "\n".join(CHECKS[key][0]+" · "+detail
+                for key,(state,detail) in view.results.items() if state!="Ready")
+            if ask("Update installed · checks need attention",
+                   "Retry setup once? JARVIS will repair missing components and briefly reopen the camera and microphone.",
+                   "Try repair", issues):
+                retried = True
+                for key in CHECKS:
+                    if key!="desktop":
+                        view.update_row(key,"Waiting","")
+                view.show()
+                worker.result = (False,"startup checks")
+                QTimer.singleShot(0,worker.start)
+                return
+        if retried:
+            from update_popup import ask
+            ask("Some checks still need attention" if worker.result[1] else "All checks passed",
+                "See F8 → System checks for details." if worker.result[1] else "JARVIS is ready.")
         QTimer.singleShot(2000 if worker.result[1] else 700,app.quit)
 
     worker.finished.connect(finish)
