@@ -1,0 +1,29 @@
+{
+  "revision": "82df8aaa266baacd80f54f80459028dd24e55b31",
+  "files": {
+    "LICENSE": [
+      11358,
+      "d645695673349e3947e8e5ae42332d0ac3164cd7"
+    ],
+    "models/en-ru-uk.tzf.gz": [
+      33400935,
+      "b3c9fc7d8f0270eaeae847dfb85d43e81450308f"
+    ],
+    "models/hi-mr-ur.tzf.gz": [
+      31845599,
+      "27176a4e7ca0cb5f1b4fe709a5c60c257c372aeb"
+    ],
+    "models/silero_vad.onnx.gz": [
+      1936861,
+      "a7c248644718ed29544de783889463a292995045"
+    ],
+    "models/tinylid.bin.gz": [
+      3878012,
+      "80dfd7679551ab9c2e8e4319e77810aeadea3dd8"
+    ],
+    "web/tinyasr.wasm": [
+      885977,
+      "6c9551ff018670cd817e98622a7c37583d1b3834"
+    ]
+  }
+}
