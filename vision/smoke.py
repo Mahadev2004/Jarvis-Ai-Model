@@ -340,6 +340,11 @@ def check():
         reopened._content_sig.emit("BACKGROUND TASK","Finished")
         QTest.qWait(400)
         assert reopened.stage.isVisible() and reopened.engine_widgets.isHidden()
+        reopened.stage.open_result()
+        ui._app.processEvents()
+        assert reopened._content_panel.property("visionTint")=="Ocean"
+        assert not reopened._content_panel.grab().isNull()
+        reopened.stage.close_result()
         reopened.stage.log("You: Jarvis, open personal.")
         center=reopened.stage.personal
         assert center.isVisible()

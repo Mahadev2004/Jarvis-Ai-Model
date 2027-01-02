@@ -27,9 +27,10 @@ final class PhoneAI {
     private String question;
     PhoneAI(Home h){home=h;}
     void menu(){
-        String[] options={"Ask Gemini","Ask with a photo","Set session key and model",speak?"Stop spoken replies":"Read replies aloud offline","Clear session","Touch controls","Offline Gemma","Ask with both cameras"};
+        String[] options={"Ask Gemini","Ask with a photo","Set session key and model",speak?"Stop spoken replies":"Read replies aloud offline","Clear session","Touch controls","Offline Gemma","Ask with both cameras","OpenRouter / NVIDIA · text"};
         new AlertDialog.Builder(home).setTitle("JARVIS on this phone")
             .setItems(options,(d,i)->{
+                if(i==8){TextRoute.choose(home);return;}
                 if(i==2){configure();return;}
                 if(i==3){toggle();return;}
                 if(i==4){clear();home.history.setText("Session cleared.");home.entry.setText("");return;}

@@ -202,6 +202,8 @@ class Stage(QWidget):
         if self.result is not None and self.result is not panel:
             self.close_result()
         self.result=panel
+        import page_theme
+        page_theme.install().apply(panel)
         if self.win._ready and self.media.isHidden() and self.dismiss_result.isHidden():
             self.results.setText("Open quiz" if panel is self.win._quiz_panel else "View result")
             self.results.show()

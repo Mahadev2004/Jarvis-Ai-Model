@@ -1,4 +1,13 @@
-# JARVIS Link 0.6
+# JARVIS Link 0.7
+
+### Assistant controls
+
+- Open **Assistant** for foreground on-device wake listening on Android 12+ with a compatible recogniser. Say “Hey Jarvis, battery” or “Hey Jarvis, time”. Other requests appear for review. Switch language or install the offline language pack if unavailable. Leaving the activity stops listening. The wake phrase is English. This feature does not authenticate a speaker.
+- Tap the pulse to change colour or switch between the face and orb. Morning brief shows local time, battery, pairing and routine counts with links for news and weather.
+- Use **Assistant → Messages & replies** to review selected apps locally. Enable notification access and select apps in Phone settings. Text stays on the phone. Use an offline voice for reading and confirm any dictated reply. Android dictation can depend on the installed speech service.
+- Navigation by label requires optional Android Accessibility permission, which grants screen access. Only start it on your unlocked phone. Review the supported navigation labels in the preceding app. It stops on ambiguous targets, unsupported apps or return to Link. Disable accessibility when finished.
+- Under AI, optional single-turn OpenRouter or NVIDIA text requests require your own model ID, key and confirmation. The prompt is sent to the chosen provider and can incur charges. Nothing routes there automatically.
+
 
 Use the **JARVIS-Link-review** artifact from the latest successful [Android main run](https://github.com/Mahadev2004/Jarvis-Ai-Model/actions/workflows/android-review.yml?query=branch%3Amain). The APK stored directly in this source folder is an older prototype. The bridge-test-only artifact is emulator instrumentation and should never be installed on your phone.
 

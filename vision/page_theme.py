@@ -118,7 +118,7 @@ class Pages(QObject):
                 w.setProperty("visionPage", True)
                 w.setAttribute(Qt.WidgetAttribute.WA_StyledBackground,True)
             base = w._vision_base
-            if type(w).__name__ in PANELS and type(w).__name__ != "Connection":
+            if type(w).__name__ in PANELS and type(w).__name__ not in ("Connection","SettingsSheet"):
                 base = ""
             base=re.sub(r"#[0-9a-fA-F]{6}\b",lambda m:self.mapping.get(m[0].lower(),m[0]),base)
             w.setStyleSheet(base + self.css)
