@@ -37,7 +37,8 @@ def check():
             detector=main.WakeWordDetector(lambda:None)
             assert detector.start()
             detector.stop()
-            assert main.JarvisLive.__name__=="ResilientLive"
+            assert main.JarvisLive._open_session.__module__=="live_fallback"
+            assert main.JarvisLive._on_wake_detected.__module__=="live_fallback"
             from stt.offline import OfflineSpeech
             assert OfflineSpeech().load().name=="TinyASR"
             stage.settings_popup.refresh()
