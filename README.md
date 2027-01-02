@@ -23,6 +23,10 @@ Live keeps its Python packages separate. You can leave MARK installed. No Git, m
 
 ## Automatic hand controls on Windows
 
+For a combined update, quit from the widget and run **Setup-JARVIS-Update.cmd** once online. This prepares the offline voice and wake models plus the gesture runtime and verified hand model. It does not open the camera. With the desktop still closed, try **Camera-Check.cmd**. The frame count should increase. Point one index finger at the ceiling, pause, then raise your middle finger alongside it and swipe left. Look for **Hand seen**, **Cursor** and **Back**. This runs in practice mode. Close the check before launching JARVIS.
+
+The main camera button turns green after the model has completed inference and the desktop has decoded a matching preview frame. If a live connection fails, JARVIS tries the same camera once before moving to the next available driver or device. A second click stops the worker and clears the preview.
+
 Say **“Jarvis, start hand gestures”** or **“Jarvis, start hand mouse”**. Both start the same automatic mode. The camera button does this in Wave and Fragments. Core keeps its rotation and zoom controls. The camera stays off at sign-in. The first use may download the local MediaPipe model.
 
 **Camera preview on Windows** — Click the camera at the top right. The lower-left card shows setup progress, then a mirrored view of the frames being analyzed. Green lines join the hand landmarks and the gold dot marks your index fingertip. Watch for “Hand tracked”, then point until “Cursor” appears. The label reports recognition, not an accuracy score. Use one hand for desktop controls. In Core, pinch to rotate or use two pinches to zoom.

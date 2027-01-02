@@ -22,6 +22,9 @@ class CameraPreview(QWidget):
         self.action = self.status = self.mode = ""
         self.until = 0
         self.failed = False
+        self.frames = 0
+        self.tracked = False
+        self.recognized = ""
 
     def place(self):
         stage = self.parentWidget()
@@ -50,6 +53,8 @@ class CameraPreview(QWidget):
             return False
         if image.isNull():
             return False
+        self.frames += 1
+        self.tracked |= count == "1" and mode != "Video"
         self.image = image
         self.mode = mode
         self.status = ("No hand in view", "Hand tracked", "Two hands" if mode=="Core" else "Show one hand")[int(count)]
@@ -66,6 +71,7 @@ class CameraPreview(QWidget):
             label = msg[3:].capitalize()
         if label:
             self.action = label
+            self.recognized = label
             self.until = time.monotonic()+(.25 if name=="MOVE" else .9)
             self.update()
 

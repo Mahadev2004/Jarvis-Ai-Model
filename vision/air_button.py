@@ -37,7 +37,6 @@ class AirButton(QPushButton):
         self.mouse=self.automatic=False
         self.pointer=None
         self.last_frame=0
-        self.simulate=False
         self.slot=-1
         self.source="Camera"
         self.model_status=""
@@ -108,7 +107,9 @@ class AirButton(QPushButton):
         self.stage.notice(text)
 
     def retry_source(self):
-        if self.slot<0 or self.slot+1>=len(list(sources(self.preferred))):
+        if self.slot<0:return False
+        same_device=self.active and not self.reopened
+        if not same_device and self.slot+1>=len(list(sources(self.preferred))):
             return False
         self.timeout.stop()
         proc,self.proc=self.proc,None
@@ -117,7 +118,8 @@ class AirButton(QPushButton):
             proc.waitForFinished(1000)
             proc.deleteLater()
         if self.pointer:self.pointer.release()
-        self.slot+=1
+        if same_device:self.reopened=True
+        else:self.slot+=1
         self.active=False
         self.busy=True
         self.failure=""
@@ -153,6 +155,7 @@ class AirButton(QPushButton):
             self.pointer=Pointer(win32api)
             self.guard.start(80)
         self.slot=-1
+        self.reopened=False
         try:
             from memory.config_manager import load_api_keys
             self.preferred=max(0,int(load_api_keys().get("camera_index",0)))
@@ -171,6 +174,9 @@ class AirButton(QPushButton):
 
     def spawn(self,setup):
         self.partial=b""
+        self.tracker_ready=False
+        self.model_status=""
+        self.source="Camera"
         proc=self.proc=QProcess(self)
         self.opening=False
         text="Installing gesture tools… First use may take a few minutes." if setup else "Starting camera…"
@@ -178,7 +184,7 @@ class AirButton(QPushButton):
         self.stage.notice(text)
         self.timeout.start(480000 if setup else 100000)
         proc.setStandardInputFile(QProcess.nullDevice())
-        if self.simulate:
+        if os.getenv("GITHUB_ACTIONS")=="true":
             proc.setProcessChannelMode(QProcess.ProcessChannelMode.ForwardedErrorChannel)
         else:
             proc.setStandardErrorFile(QProcess.nullDevice())
@@ -188,7 +194,6 @@ class AirButton(QPushButton):
             if err==QProcess.ProcessError.FailedToStart else None)
         flags=["--orb"] if self.orbit else ["--auto"] if self.automatic else ["--mouse"] if self.mouse else []
         flags+=["--source",str(self.preferred),str(max(0,self.slot))]
-        if self.simulate:flags.append("--simulate")
         launcher=Path(sys.executable).with_name("python.exe")
         proc.start(str(launcher if setup else PYTHON),
                    ["-I","-X","utf8",WORKER]+(["--prepare"] if setup else ["--parent",str(os.getpid()),"--preview"]+flags))
@@ -227,32 +232,31 @@ class AirButton(QPushButton):
                     try:(ENV/"ready").unlink(missing_ok=True)
                     except OSError:pass
                 continue
+            if msg=="READY":
+                # Inference alone doesn't prove the JPEG reached this UI.
+                self.tracker_ready=True
+                self.timeout.start(8000)
+                continue
             if msg.startswith("FRAME "):
                 mode=("Practice" if self.practice else "Core" if self.orbit else "Auto" if self.automatic
                       else "Mouse" if self.mouse else "Swipes")
-                if self.preview.frame(msg,mode if self.active else "Video"):
-                    if not self.active:self.preview.status=self.model_status
+                if self.preview.frame(msg,mode if self.tracker_ready else "Video"):
                     self.timeout.start(8000)
+                    if not self.tracker_ready:
+                        self.preview.status=self.model_status
+                    elif not self.active:
+                        self.model_status=""
+                        self.active=True
+                        self.busy=False
+                        self.refresh()
+                        label={"Core":"Pinch to spin or zoom","Auto":"Point or swipe · Esc stops",
+                               "Mouse":"Hand mouse · Esc stops","Swipes":"Swipes enabled",
+                               "Practice":"Practice only · no desktop input"}[mode]
+                        self.stage.notice(self.source+" · "+label)
                 continue
             if self.active and not self.blocked():
                 self.preview.event_label(msg)
-            if msg=="READY":
-                self.model_status=""
-                self.timeout.start(8000)
-                self.active=True
-                self.busy=False
-                self.refresh()
-                if self.orbit:
-                    self.stage.notice("Pinch to spin · spread two pinches to zoom")
-                    continue
-                if self.automatic:
-                    self.stage.notice("Practice · point or swipe" if self.practice else "Auto · point or swipe · Esc stops")
-                    continue
-                if self.mouse:
-                    self.stage.notice("Practice · hand mouse" if self.practice else "Hand mouse on · Esc stops")
-                    continue
-                self.stage.notice("Practice · no shortcuts" if self.practice else "Hand gestures on · voice stays available")
-            elif msg.startswith(("SPIN ", "ZOOM ")) and self.active and self.orbit:
+            if msg.startswith(("SPIN ", "ZOOM ")) and self.active and self.orbit:
                 stage=self.stage
                 if stage.mode!="orb" or not stage.isVisible() or not stage.win._lock_screen.isHidden() or stage.win._overlay is not None:
                     continue
@@ -320,7 +324,7 @@ class AirButton(QPushButton):
         self.timeout.stop()
         self.proc=None
         proc.deleteLater()
-        if self.failure in ("BlankFeed","FrozenFeed") and self.retry_source():return
+        if (self.failure in ("BlankFeed","FrozenFeed") or (self.active and code!=0)) and self.retry_source():return
         if setup and code==0:
             self.spawn(False)
             return
@@ -344,7 +348,7 @@ class AirButton(QPushButton):
         self.preview.clear()
         self.release_mouse()
         proc,self.proc=self.proc,None
-        self.active=self.busy=self.practice=False
+        self.active=self.busy=self.practice=self.tracker_ready=False
         self.refresh()
         if proc is not None:
             proc.kill()

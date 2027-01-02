@@ -96,7 +96,8 @@ def check():
                 worker.readAllStandardOutput.side_effect=[b"AIR READY\r\n"+packet[:10],
                     packet[10:]+b"\r\nAIR MOVE 0.2 0.3\nAIR DOWN\n"]
                 stage.air.read(worker)
-                assert view.image.isNull()
+                assert view.image.isNull() and not stage.air.active and stage.air.busy
+                assert stage.air.tracker_ready
                 stage.air.read(worker)
                 assert stage.note=="Practice · DOWN" and stage.air.pointer is None
                 assert view.image.width()==128 and view.action=="Pinch held"
@@ -136,13 +137,15 @@ def check():
                 from camera_check import Check
                 check=Check()
                 check.show()
-                check.air.simulate=True
-                check.toggle()
+                with patch("air_button.WORKER",replay):
+                    check.toggle()
                 for _ in range(150):
                     QTest.qWait(100)
-                    if check.air.active and check.air.preview.mode=="Practice":break
+                    if check.air.active and check.air.preview.recognized:break
                 check.refresh()
                 assert "Video: Connected" in check.state.text() and check.air.pointer is None
+                assert check.air.preview.tracked and check.air.preview.recognized
+                print("Camera diagnostic:",check.state.text(),flush=True)
                 check.close()
                 assert check.air.proc is None
         for mode in ["wave", "face", "orb", "wave"]:

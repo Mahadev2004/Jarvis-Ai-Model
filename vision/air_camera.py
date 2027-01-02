@@ -147,13 +147,8 @@ def camera(test=False):
             assert packet.startswith("FRAME 1 /9j/")
             say("Model ready")
             return
-    demo = "--simulate" in sys.argv
-    if demo:
-        cam=None
-        first=np.random.default_rng(42).integers(0,256,(480,640,3),dtype=np.uint8)
-    else:
-        preferred,start=map(int,sys.argv[sys.argv.index("--source")+1:][:2]) if "--source" in sys.argv else (0,0)
-        cam,first=open_camera(cv2,preferred,start)
+    preferred,start=map(int,sys.argv[sys.argv.index("--source")+1:][:2]) if "--source" in sys.argv else (0,0)
+    cam,first=open_camera(cv2,preferred,start)
     with ThreadPoolExecutor(max_workers=1) as pool:
         model=None
         try:
@@ -172,9 +167,7 @@ def camera(test=False):
             ready=False
             while True:
                 start=time.monotonic()
-                if demo:
-                    ok,frame=True,first
-                elif first is not None:
+                if first is not None:
                     ok,frame,first=True,first,None
                 else:
                     ok,frame=cam.read()
@@ -189,7 +182,7 @@ def camera(test=False):
                 if sample_bytes!=last_sample:
                     last_change=start
                     last_sample=sample_bytes
-                elif not demo and start-last_change>3:
+                elif start-last_change>3:
                     raise OSError("FrozenFeed")
                 h,w=frame.shape[:2]
                 if w>480:
@@ -238,7 +231,7 @@ def camera(test=False):
                     say("DO "+action)
                 time.sleep(max(0,1/16-(time.monotonic()-start)))
         finally:
-            if cam is not None:cam.release()
+            cam.release()
             if model is not None:model.close()
 
 

@@ -19,10 +19,10 @@ class Check(QWidget):
         self.setFixedSize(740,430)
         self.setStyleSheet("QWidget{background:#111527;color:#eff1ff;} QLabel{font-size:16px;}")
         self.info=QLabel(self)
-        self.info.setGeometry(24,20,605,170)
+        self.info.setGeometry(24,20,605,150)
         self.info.setWordWrap(True)
         self.state=QLabel(self)
-        self.state.setGeometry(235,210,475,190)
+        self.state.setGeometry(235,175,475,245)
         self.state.setWordWrap(True)
         self.air=AirButton(self)
         self.air.move(670,24)
@@ -48,7 +48,17 @@ class Check(QWidget):
         video="Waiting" if view.image.isNull() else "Connected"
         if a.proc is None:video="Stopped"
         model="Ready" if a.active else a.model_status or "Waiting"
-        self.state.setText(f"{a.source}\nVideo: {video}\nHand tracking: {model}\n{view.status}\n\nPractice only. Close this window before starting JARVIS.")
+        if not view.tracked:
+            hint="Show one hand with your index finger raised."
+        elif not view.recognized:
+            hint="Point briefly, then hold two fingers up and swipe."
+        else:
+            hint="Gesture received. Close this check before opening JARVIS."
+        if view.failed:hint="Click the camera to try again."
+        self.state.setText(
+            f"{a.source}  ·  {view.frames} frames\nVideo: {video}\nTracking: {model}\n"
+            f"Hand seen: {'Yes' if view.tracked else 'Waiting'}\n"
+            f"Last gesture: {view.recognized or 'Waiting'}\n\n{hint}\nPractice only · no desktop actions")
 
     def closeEvent(self,event):
         self.air.stop()
