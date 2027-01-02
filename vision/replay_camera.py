@@ -26,6 +26,8 @@ def make_clip(path):
     try:
         for i in range(96):
             frame=np.full((480,640,3),90+i%10,dtype=np.uint8)
+            # Keep a textured background even when the hand leaves the view.
+            frame[::8,:,:]=145
             if i<30 or 40<=i<85:
                 hand=point if i<30 else swipe
                 h,w=hand.shape[:2]
@@ -38,6 +40,36 @@ def make_clip(path):
         video.release()
 
 
+def verify_clip(path):
+    from air_camera import load_model
+    from hand_mouse import AutoHands
+    from swipes import pose,dist
+    mp,model=load_model()
+    video=cv2.VideoCapture(str(path))
+    tracker=AutoHands()
+    events=[]
+    try:
+        for i in range(96):
+            ok,frame=video.read()
+            assert ok
+            rgb=cv2.cvtColor(cv2.resize(frame,(480,360),interpolation=cv2.INTER_AREA),cv2.COLOR_BGR2RGB)
+            result=model.detect_for_video(mp.Image(image_format=mp.ImageFormat.SRGB,data=rgb),1000+40*i)
+            hands=result.hand_landmarks
+            pts=[((1-p.x)*4/3,p.y) for p in hands[0]] if len(hands)==1 else []
+            event=tracker.feed(pts,4/3,1+i*.04)
+            if event:events.append(event)
+            if i in (6,15,25,52,68) and pts:
+                scale=dist(pts[0],pts[9])
+                print("Hand sample",i,pose(pts,automatic=True),"pinches",dist(pts[4],pts[8])/scale,dist(pts[4],pts[12])/scale, event)
+        print("Replay events",events,flush=True)
+        assert len(set(e for e in events if e.startswith("MOVE ")))>1
+        assert [e for e in events if e.startswith("DO ")]==["DO back"]
+        assert not any(e in ("DOWN","RIGHT") for e in events)
+    finally:
+        video.release()
+        model.close()
+
+
 if __name__=='__main__':
     if os.environ.get('GITHUB_ACTIONS')!='true':
         raise SystemExit('CI only')
@@ -45,6 +77,8 @@ if __name__=='__main__':
     clip=Path(os.environ['RUNNER_TEMP'])/'jarvis-gesture.avi'
     if '--build' in sys.argv:
         make_clip(clip)
+        sys.path.insert(0,str(Path(__file__).resolve().parent))
+        verify_clip(clip)
     else:
         capture=cv2.VideoCapture
         class Replay:

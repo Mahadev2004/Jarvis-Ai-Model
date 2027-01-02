@@ -16,6 +16,7 @@ class HandMouse:
     def reset(self):
         self.pos=None
         self.held=None
+        self.middle_armed=False
         self.candidate=None
         self.last=None
 
@@ -30,6 +31,10 @@ class HandMouse:
         scale=dist(points[0],points[9])
         index=dist(points[4],points[8])/scale
         middle=dist(points[4],points[12])/scale
+        # A relaxed pointing hand often rests the thumb on the folded
+        # middle finger. Require an open-to-closed transition to right-click.
+        if middle>.44:self.middle_armed=True
+        if not self.middle_armed and not self.held:middle=float('inf')
         if self.held:
             self.stroke.feed(None,now)
             if (index if self.held=='left' else middle)>.44:
@@ -107,7 +112,8 @@ class AutoHands:
         self.swipe.feed(None,now)
         self.swipe.anchor=None
         scale=dist(points[0],points[9])
-        pinching=min(dist(points[4],points[i]) for i in (8,12))<.28*scale
+        pinching=(dist(points[4],points[8])<.28*scale or
+                  (self.mouse.middle_armed and dist(points[4],points[12])<.28*scale))
         if pinching:
             if self.mouse.pos is None:return self.clear()
         elif sample is None:

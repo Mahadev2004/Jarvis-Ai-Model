@@ -1,0 +1,25 @@
+name: Gesture replay
+on:
+  push:
+    branches: [main, integration/assistant-workspace]
+    paths: ['vision/air_camera.py','vision/hand_mouse.py','vision/replay_camera.py','vision/swipes.py','.github/workflows/gesture-replay.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  replay:
+    runs-on: windows-2022
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Check camera samples through MediaPipe and AutoHands
+        shell: cmd
+        run: |
+          python -I -X utf8 vision/air_camera.py --prepare
+          if errorlevel 1 exit /b 1
+          python -c "from vision.air_camera import PYTHON; import subprocess; subprocess.run([str(PYTHON),'-I','-X','utf8','vision/replay_camera.py','--build'],check=True)"

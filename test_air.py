@@ -219,6 +219,16 @@ class AutomaticGestureTests(unittest.TestCase):
         self.now+=.3
         self.assertEqual(self.frame(pts),'RELEASE')
 
+    def test_pointing_with_thumb_resting_on_folded_finger(self):
+        pts=hand(1)
+        pts[4]=pts[12]
+        events=[self.frame(pts) for _ in range(12)]
+        self.assertTrue(events[-1].startswith("MOVE "))
+        self.assertNotIn("RIGHT",events)
+        self.frame(hand(1))
+        self.frame(pts)
+        self.assertEqual(self.frame(pts),"RIGHT")
+
     def test_brief_and_ambiguous_poses(self):
         for n in [0,1,1,0,1,2,3,1,1,1,0]:self.assertIsNone(self.frame(hand(n)))
         self.point()
