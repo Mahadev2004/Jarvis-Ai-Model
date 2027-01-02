@@ -192,6 +192,23 @@ def check():
         ui._app.processEvents()
         assert stage.settings_popup.isVisible()
         snapshot("Settings")
+        if os.name=="nt":
+            import github_update
+            sheet = stage.settings_popup
+            assert sheet.version_label.text().startswith("Current version")
+            with patch.object(github_update,"installed",return_value={"sha":"a"*40}):
+                for answer,expected in [({"object":{"sha":"a"*40}},"Up to date"),(TimeoutError(),"Cannot reach")]:
+                    with patch.object(github_update,"api",side_effect=[answer]):
+                        sheet.check_button.click()
+                        assert not sheet.check_button.isEnabled()
+                        for _ in range(100):
+                            QTest.qWait(20)
+                            if sheet.check_button.isEnabled():
+                                break
+                        assert sheet.check_button.isEnabled()
+                        assert sheet.update_message.text().startswith(expected), sheet.update_message.text()
+                        assert sheet.isVisible()
+            print("Settings version and manual update button verified",flush=True)
         stage.settings_popup.tints["Ocean"].click()
         stage.settings_popup.slider.setValue(113)
         assert stage.tint=="Ocean" and stage.opacity==142

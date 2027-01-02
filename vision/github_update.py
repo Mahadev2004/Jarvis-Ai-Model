@@ -214,22 +214,64 @@ def apply(previous,sha,files):
         raise
 
 
+def installed():
+    try:
+        info = json.loads((ROOT/STAMP).read_text(encoding="utf8"))
+        if isinstance(info,dict) and isinstance(info.get("sha"),str) and SHA.fullmatch(info["sha"]) and isinstance(info.get("files"),dict):
+            return info
+    except (OSError, ValueError):
+        pass
+    raise Hold("Release information unavailable. Check JARVIS-Release.json.")
+
+
+def version():
+    try:
+        return installed()["sha"][:8]
+    except Hold:
+        return "Development build" if (ROOT/".git").exists() else "Unknown"
+
+
+def latest(base,progress):
+    sha = api("git/refs/heads/main",3)["object"]["sha"]
+    if not SHA.fullmatch(sha):
+        raise Hold("Invalid GitHub response.")
+    if sha != base:
+        progress("Checking Windows test results…")
+        gate(sha,base)
+    return sha
+
+
+def check_only():
+    """Manual checks never write files or change the startup preference."""
+    try:
+        base = installed()["sha"]
+        sha = latest(base,lambda _:None)
+        if sha == base:
+            return "Up to date · "+sha[:8]
+        if (ROOT/".git").exists():
+            return "Available · "+sha[:8]+". Update your Git checkout manually."
+        action = "Quit from the widget and relaunch to install."
+        if (HOME/"paused").exists():
+            action = "Enable startup updates, then quit and relaunch."
+        return "Available · "+sha[:8]+". "+action
+    except Hold as exc:
+        return str(exc)
+    except OSError:
+        return "Cannot reach GitHub. Check your connection or try again later."
+    except Exception:
+        return "Could not verify this update. Try again later."
+
+
 def update(progress=lambda message:None):
     if (ROOT/".git").exists() or not (ROOT/STAMP).is_file():
         return False,"Automatic updates require a packaged JARVIS folder."
     if (HOME/"paused").exists():
         return False,"Automatic updates are paused."
-    previous = json.loads((ROOT/STAMP).read_text())
+    previous = installed()
     base = previous["sha"]
-    if not SHA.fullmatch(base) or not isinstance(previous.get("files"),dict):
-        raise Hold("Invalid local release information.")
-    sha = api("git/refs/heads/main",3)["object"]["sha"]
-    if not SHA.fullmatch(sha):
-        raise Hold("Invalid GitHub response.")
+    sha = latest(base,progress)
     if sha==base:
         return False,"Up to date · "+sha[:8]
-    progress("Checking Windows test results…")
-    gate(sha,base)
     progress("Downloading and verifying "+sha[:8]+"…")
     files = snapshot(sha)
     progress("Backing up and installing changes…")

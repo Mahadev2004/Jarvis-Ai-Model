@@ -1,11 +1,25 @@
 """On-demand JARVIS controls. No persistent sidebar or application log."""
 from PyQt6.QtWidgets import QFrame, QGridLayout, QVBoxLayout, QHBoxLayout, QPushButton, QLabel
-from PyQt6.QtCore import Qt, QRectF
+from PyQt6.QtCore import Qt, QRectF, QObject, QRunnable, QThreadPool, pyqtSignal
 from PyQt6.QtGui import QPainter, QPainterPath
 from PyQt6.QtWidgets import QSlider, QScrollArea, QWidget
 import glass
 import os
 import subprocess
+
+
+class UpdateResult(QObject):
+    received = pyqtSignal(str)
+
+
+class UpdateQuery(QRunnable):
+    def __init__(self):
+        super().__init__()
+        self.result = UpdateResult()
+
+    def run(self):
+        import github_update
+        self.result.received.emit(github_update.check_only())
 
 
 class SettingsSheet(QFrame):
@@ -104,9 +118,21 @@ class SettingsSheet(QFrame):
         if os.name=='nt':
             from PyQt6.QtWidgets import QCheckBox,QMessageBox
             import signin
-            category("WINDOWS")
             from health import show_saved
             import github_update
+            category("UPDATES")
+            self.version_label = QLabel("Current version · " + github_update.version())
+            self.version_label.setStyleSheet("color:#e0e6ff; font:600 14px 'Segoe UI'")
+            layout.addWidget(self.version_label)
+            self.check_button = QPushButton("Check for updates")
+            self.check_button.setObjectName("mode")
+            self.check_button.clicked.connect(self.check_updates)
+            layout.addWidget(self.check_button)
+            self.update_message = QLabel(github_update.status())
+            self.update_message.setTextFormat(Qt.TextFormat.PlainText)
+            self.update_message.setWordWrap(True)
+            self.update_message.setStyleSheet("color:#c4c7e4; font:12px 'Segoe UI'")
+            layout.addWidget(self.update_message)
             auto = QCheckBox("Update from GitHub at startup")
             paused = github_update.HOME / "paused"
             auto.setChecked(not paused.exists())
@@ -122,6 +148,7 @@ class SettingsSheet(QFrame):
                     stage.notice("Could not change updates. Check folder permissions.")
             auto.clicked.connect(change_updates)
             layout.addWidget(auto)
+            category("WINDOWS")
             self.diagnostics = item("System checks", lambda: show_saved(stage))
             def repair_shortcut():
                 import windows_icon
@@ -154,6 +181,17 @@ class SettingsSheet(QFrame):
         item("Toggle morning briefing",w._toggle_brief)
         layout.addStretch()
         self.hide()
+
+    def check_updates(self):
+        self.check_button.setEnabled(False)
+        self.update_message.setText("Checking GitHub…")
+        job = UpdateQuery()
+        job.result.received.connect(self.update_finished)
+        QThreadPool.globalInstance().start(job)
+
+    def update_finished(self,message):
+        self.update_message.setText(message)
+        self.check_button.setEnabled(True)
 
     def apply_tint(self,name):
         self.stage.tint=name

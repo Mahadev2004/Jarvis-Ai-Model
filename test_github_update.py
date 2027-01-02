@@ -86,3 +86,26 @@ class GithubUpdate(unittest.TestCase):
         with patch.object(gu,"api",return_value={"tree":tree}),patch.object(gu,"fetch",return_value=buf.getvalue()):
             with self.assertRaises(gu.Hold):
                 gu.snapshot(sha)
+
+    def test_display_version_and_manual_check(self):
+        self.assertEqual(gu.version(),"aaaaaaaa")
+        with patch.object(gu,"api",return_value={"object":{"sha":"a"*40}}):
+            self.assertIn("Up to date",gu.check_only())
+        with patch.object(gu,"api",side_effect=TimeoutError):
+            self.assertIn("Cannot reach",gu.check_only())
+        gu.atomic(gu.ROOT/gu.STAMP,b"broken")
+        self.assertEqual(gu.version(),"Unknown")
+        self.assertIn("Release information",gu.check_only())
+
+    def test_manual_check_is_read_only_and_honors_gate(self):
+        with patch.object(gu,"api",return_value={"object":{"sha":"b"*40}}),patch.object(
+                gu,"gate") as gate,patch.object(gu,"snapshot") as download:
+            self.assertIn("Available · bbbbbbbb",gu.check_only())
+            gate.assert_called_once_with("b"*40,"a"*40)
+            gu.atomic(gu.HOME/"paused",b"")
+            self.assertIn("Enable startup",gu.check_only())
+            self.assertTrue((gu.HOME/"paused").exists())
+            gate.side_effect=gu.Hold("Waiting for Windows tests")
+            self.assertIn("Waiting",gu.check_only())
+            download.assert_not_called()
+            self.assertEqual(gu.version(),"aaaaaaaa")
