@@ -17,8 +17,15 @@ if __name__ == "__main__":
         instance,restore_marker=signin.single_instance(widget)
         if not widget and os.environ.pop("JARVIS_LAUNCH_CHECK", "") == "1":
             try:
-                import launch_checks
-                ready, warning = launch_checks.run()
+                import subprocess
+                code = subprocess.call([sys.executable, "-X", "utf8", str(Path(__file__).with_name("health.py"))])
+                if code in (0, 10, 11):
+                    ready = code in (0, 10)
+                    warning = "F8 → System checks" if code else ""
+                else:
+                    import launch_checks
+                    ready, warning = launch_checks.run()
+                    warning = "dashboard unavailable " + warning
             except Exception as exc:
                 print("Startup checks failed:", type(exc).__name__)
                 ready, warning = False, "startup checks"

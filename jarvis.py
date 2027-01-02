@@ -10,6 +10,7 @@ import zipfile
 import time
 import urllib.request
 from http.client import IncompleteRead
+from vision import bootstrap_progress
 
 ROOT = Path(__file__).resolve().parent
 PACK = ROOT / "online"
@@ -74,9 +75,12 @@ def install_dependencies(target):
     if os.name == "nt":
         # win10toast imports pkg_resources.
         args.append("setuptools<81")
+    bootstrap_progress.step("Installing desktop dependencies…")
     subprocess.run(args, cwd=target, env=env, check=True)
+    bootstrap_progress.step("Preparing browser tools…")
     env.setdefault("PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT", "90000")
     subprocess.run([PYTHON, "-X", "utf8", "setup.py"], cwd=target, env=env, check=True)
+    bootstrap_progress.step("Checking installed components…")
     subprocess.run([PYTHON, "-m", "pip", "check"], cwd=target, env=env, check=True)
     if os.name == "nt":
         imports = ("import win32com.client, sounddevice, numpy, fastapi, pypdf, pptx, "
@@ -121,6 +125,7 @@ def setup():
         # Keep the user's live/config, memory and extensions separate from the venv.
         if ENV.exists():
             ENV.rename(HOME / f"venv-backup-{time.time_ns()}")
+        bootstrap_progress.step("Preparing a private Python environment…")
         venv.EnvBuilder(with_pip=True).create(ENV)
     if LIVE.exists():
         print("Repairing dependencies without replacing your configuration.")
@@ -130,6 +135,7 @@ def setup():
     with tempfile.TemporaryDirectory(dir=HOME) as tmp:
         folder = Path(tmp)
         print("Fetching FatihMakes/Mark-LVIII at", REV, flush=True)
+        bootstrap_progress.step("Downloading the desktop runtime…")
         download(folder)
         source = folder / ("Mark-LVIII-" + REV)
         target = folder / "assembled"
@@ -189,7 +195,10 @@ def main():
         return subprocess.call([interpreter, "console_lite.py" if mode=="lite" else "main.py"], cwd=ROOT)
     if mode in {"live", "console"} and (not LIVE.exists() or not usable(
             "PyQt6", "sounddevice", "numpy", "fastapi", "playwright", "pypdf", "sympy", "keyring")):
-        setup()
+        if mode == "live" and os.name == "nt" and os.getenv("JARVIS_LAUNCH_CHECK") == "1":
+            bootstrap_progress.install(setup)
+        else:
+            setup()
     if not LIVE.exists() or not PYTHON.exists():
         raise SystemExit("First run python jarvis.py setup")
     if mode == "benchmark":

@@ -83,18 +83,28 @@ def mic():
         return int(overflow or len(data) != 1024)
 
 
-def ensure(name, probe, install):
+def ensure(name, probe, install, report=lambda *args: None):
+    report(name, "Checking", "Testing local components…")
     code = probe()
     if code not in (0, 42):
         print("Startup preparing", name, flush=True)
+        report(name, "Installing", "Preparing dependencies and models…")
         if install() == 0:
+            report(name, "Checking", "Verifying the installation…")
             code = probe()
     print("Startup", name, {0: "OK", 42: "phrase test inconclusive"}.get(
         code, "unavailable, retry online at next launch"), flush=True)
+    report(name, "Ready" if code == 0 else "Check",
+           "Synthetic test inconclusive. Try saying Hey Jarvis while asleep." if code == 42 else "")
     return code
 
 
-def run():
+def run(notify=None):
+    def report(key, state, detail=""):
+        if notify:
+            from health import CHECKS
+            notify(key, state, detail or CHECKS[key][1 if state == "Ready" else 2])
+
     import air_camera as air
     print("Startup checking offline voice and gestures. The camera and microphone "
           "will open briefly for local checks.", flush=True)
@@ -112,20 +122,24 @@ def run():
     def check_voice():
         return ensure("Hey Jarvis", lambda: execute(SELF + ["wake"]),
                       lambda: execute([sys.executable, str(HERE / "wake_bridge.py"),
-                                       "--repair"], ROOT, 600))
+                                       "--repair"], ROOT, 600), report)
 
     def check_tiny():
         return ensure("TinyASR", lambda: execute(SELF + ["tiny"], quiet=True),
-                      lambda: execute(["cmd.exe", "/d", "/c", "Setup-TinyASR.cmd"], ROOT, 900))
+                      lambda: execute(["cmd.exe", "/d", "/c", "Setup-TinyASR.cmd"], ROOT, 900), report)
 
     def check_camera():
-        return ensure("hand tracking", hand_probe, repair_camera)
+        return ensure("hand tracking", hand_probe, repair_camera, report)
 
     with ThreadPoolExecutor(max_workers=3) as pool:
         results = list(pool.map(lambda f: f(), [check_voice, check_tiny, check_camera]))
+        report("microphone", "Checking", "Opening the selected input…")
         microphone = pool.submit(execute, SELF + ["mic"], LIVE, 8, True)
         warnings = []
-        if results[2] == 0:
+        if results[2] != 0:
+            report("camera", "Skipped", "Repair hand tracking first, then relaunch.")
+        else:
+            report("camera", "Checking", "Looking for changing video frames…")
             try:
                 import json
                 config = json.loads((LIVE / "config/api_keys.json").read_text(encoding="utf8"))
@@ -133,12 +147,16 @@ def run():
             except (OSError, ValueError, TypeError, AttributeError):
                 index = 0
             if execute(worker + ["--probe", str(index)], LIVE, 12, True):
+                report("camera", "Check")
                 warnings.append("camera")
             else:
+                report("camera", "Ready")
                 print("Startup camera frames OK", flush=True)
         if microphone.result():
+            report("microphone", "Check")
             warnings.append("microphone")
         else:
+            report("microphone", "Ready")
             print("Startup microphone stream OK", flush=True)
     if warnings:
         print("Startup unavailable:", ", ".join(warnings),

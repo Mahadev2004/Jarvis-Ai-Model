@@ -30,3 +30,33 @@ class AutomaticSetup(unittest.TestCase):
         with patch.dict("sys.modules", air_camera=Mock()), patch.object(
                 checks, "ensure", return_value=0), patch.object(checks, "execute", return_value=1):
             self.assertEqual(checks.run(), (True, "camera, microphone"))
+
+
+class Dashboard(unittest.TestCase):
+    def test_result_round_trip_and_invalid_file(self):
+        from vision import health
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as folder, patch.object(health, "REPORT", Path(folder)/"report.json"):
+            self.assertEqual(health.read(), ("", {}))
+            health.save({"camera": ("Check", "Open shutter")})
+            self.assertEqual(health.read()[1]["camera"], ("Check","Open shutter"))
+            health.REPORT.write_text("broken")
+            self.assertEqual(health.read(), ("", {}))
+
+    def test_repair_transitions(self):
+        events = []
+        checks.ensure("TinyASR", Mock(side_effect=[1,0]), lambda:0,
+                      lambda key,state,detail: events.append(state))
+        self.assertEqual(events, ["Checking","Installing","Checking","Ready"])
+
+    def test_unavailable_gesture_runtime_skips_video(self):
+        from vision import health
+        rows = {}
+        with patch.dict("sys.modules", air_camera=Mock(), health=health), patch.object(
+                checks, "ensure", side_effect=lambda name,*args: int(name=="hand tracking")), patch.object(
+                checks,"execute",return_value=1):
+            checks.run(lambda name,state,detail: rows.update({name:(state,detail)}))
+        self.assertEqual(rows["camera"][0],"Skipped")
+        self.assertEqual(rows["microphone"][0],"Check")
+        self.assertIn("F8", rows["microphone"][1])

@@ -102,6 +102,8 @@ class SettingsSheet(QFrame):
             from PyQt6.QtWidgets import QCheckBox,QMessageBox
             import signin
             category("WINDOWS")
+            from health import show_saved
+            self.diagnostics = item("System checks", lambda: show_saved(stage))
             self.login=QCheckBox("Start as widget at sign-in")
             self.login.setChecked(signin.enabled())
             def change(checked):

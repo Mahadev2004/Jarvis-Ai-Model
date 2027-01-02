@@ -43,6 +43,13 @@ def check():
             from stt.offline import OfflineSpeech
             assert OfflineSpeech().load().name=="TinyASR"
             stage.settings_popup.refresh()
+            stage.settings_popup.diagnostics.click()
+            ui._app.processEvents()
+            assert stage.health_panel.isVisible()
+            assert stage.health_panel.results["Hey Jarvis"][0] == "Ready"
+            assert stage.health_panel.results["hand tracking"][0] == "Ready"
+            assert stage.health_panel.bar.value() == len(stage.health_panel.cells)
+            stage.health_panel.close()
             assert stage.settings_popup.wake.text().startswith("Hey Jarvis")
         if not stage.phone:
             raise RuntimeError("Phone integration did not initialise")
