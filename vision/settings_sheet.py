@@ -91,12 +91,13 @@ class SettingsSheet(QFrame):
             button=QPushButton(label)
             button.clicked.connect(lambda checked=False:(self.hide(),fn()))
             layout.addWidget(button)
+            return button
         w=stage.win
         category("VOICE")
         item("Microphone and speakers",w._open_audio_devices)
         item("Voice and preferences",w._open_customize)
         item("AI providers",w._open_providers)
-        item("Toggle wake word",w._toggle_wake_word)
+        self.wake=item("Hey Jarvis",w._toggle_wake_word)
         if os.name=='nt':
             from PyQt6.QtWidgets import QCheckBox,QMessageBox
             import signin
@@ -159,6 +160,9 @@ class SettingsSheet(QFrame):
         self.refresh()
 
     def refresh(self):
+        state=self.stage.win._wake_state() if getattr(self.stage.win,"wake_get_state",None) else {}
+        label="On" if state.get("enabled") else "Off"
+        self.wake.setText("Hey Jarvis · "+(label if state.get("ready") else "Set up"))
         if os.name=='nt':
             import signin
             self.login.setChecked(signin.enabled())

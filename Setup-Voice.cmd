@@ -7,15 +7,16 @@ if not exist "%LIVE%" (
   pause
   exit /b 1
 )
+if not defined JARVIS_UNATTENDED set "INTERACTIVE_VOICE=1"
 set "JARVIS_UNATTENDED=1"
 call Setup-TinyASR.cmd
 if errorlevel 1 goto fail
 "%LIVE%" -X utf8 vision\wake_bridge.py
 if errorlevel 1 goto fail
 echo Ready. Restart JARVIS and enable Wake Word in F8 if it is off.
-pause
+if defined INTERACTIVE_VOICE pause
 exit /b 0
 :fail
 echo Voice setup did not finish. Check the error above.
-pause
+if defined INTERACTIVE_VOICE pause
 exit /b 1

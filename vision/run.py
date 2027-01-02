@@ -22,9 +22,13 @@ if __name__ == "__main__":
     except ImportError as exc:
         print("TinyASR integration unavailable:",exc)
     import speaker
-    if speaker.PRINT.exists() or os.getenv("JARVIS_VOICE_ID")=="1":
+    verify=speaker.PRINT.exists() or os.getenv("JARVIS_VOICE_ID")=="1"
+    if verify:
         import voice_filter
         voice_filter.install(main)
+    import wake_bridge, live_fallback
+    wake_bridge.install(main)
+    live_fallback.install(main,verify)
     import ui
     from workspace import build_window
     ui.MainWindow=build_window(ui.MainWindow,widget)

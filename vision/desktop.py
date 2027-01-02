@@ -40,6 +40,7 @@ class Controls(QPushButton):
 
 
 class Stage(QWidget):
+    offline_notice=pyqtSignal(str)
     incoming=pyqtSignal(str)
     tool_call=pyqtSignal(dict)
 
@@ -62,6 +63,7 @@ class Stage(QWidget):
     def __init__(self, win):
         super().__init__()
         self.phone_tray=self.phone=None
+        self.offline_notice.connect(self.notice)
         self.incoming.connect(self.phone_notice)
         self.win, self.hud = win, win.hud
         self.settings = QSettings("JarvisAbhay","Vision")

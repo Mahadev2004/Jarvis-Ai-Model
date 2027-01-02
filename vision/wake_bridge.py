@@ -15,7 +15,7 @@ BASE='https://github.com/dscripka/openWakeWord/releases/download/v0.5.1/'
 
 def directory():
     if LIB.is_dir() and str(LIB) not in sys.path:
-        sys.path.insert(0,str(LIB))
+        sys.path.append(str(LIB))
     import openwakeword
     return Path(openwakeword.__file__).parent/'resources'/'models'
 
@@ -139,6 +139,9 @@ class Detector:
 
 
 def install(main):
+    from core import wake_word
+    wake_word.install_and_download=prepare
+    wake_word.is_ready=ready
     main.WakeWordDetector=Detector
     main.wake_install=prepare
     main.wake_is_ready=ready

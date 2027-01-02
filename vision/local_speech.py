@@ -6,11 +6,11 @@ import sys
 
 
 def install():
-    if os.getenv('JARVIS_STT','auto').lower()=='whisper':
-        return
     root=str(Path(__file__).resolve().parents[1])
     if root not in sys.path:
         sys.path.append(root)
+    if os.getenv('JARVIS_STT','auto').lower()=='whisper':
+        return
     from stt.tinyasr_local import CACHE, RUNTIME
     if not (CACHE/'tinyasr.wasm').is_file() or not RUNTIME.is_dir():
         return

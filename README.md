@@ -113,11 +113,21 @@ These ship alongside the MARK desktop tools. The names link the user-facing feat
 
 ## Classic offline
 
-On Windows run **Setup-TinyASR.cmd** once while connected, then **Start-Offline.cmd** whenever you want offline voice. Close and reopen JARVIS after setup. If you install Live later, rerun setup to enable its local speech provider. There is no separate server. Existing Gemini Live sessions keep their selected provider. This does not switch an active Gemini call to offline mode on a network outage.
+On Windows run **Setup-TinyASR.cmd** once while connected, then **Start-Offline.cmd** whenever you want offline voice. Close and reopen JARVIS after setup. If you install Live later, rerun setup to enable its local speech provider. There is no separate server. Existing Gemini Live sessions keep their selected provider. For automatic recovery during Gemini outages, use the combined voice setup below.
 
 [TinyASR](https://github.com/dkaraush/tinyasr/tree/82df8aaa266baacd80f54f80459028dd24e55b31) (Apache 2.0) provides English and Hindi speech recognition, with TinyLID selecting one language per turn. Mixed-language speech can be less reliable. The setup caches approximately 69 MiB of compressed assets including Silero VAD, the WebAssembly decoder and the upstream license under JarvisAbhay/tinyasr in local app data. The installer verifies each file against a pinned Git blob. Recognition uses in-memory 16 kHz mono audio with no network access. The Windows setup adds a separate Wasmtime runtime for the desktop local speech provider.
 
 Set `JARVIS_STT=auto` (default) for TinyASR first and cached faster-whisper on errors, `tinyasr` to require TinyASR or `whisper` to keep the previous engine. To prepare Whisper separately, install `faster-whisper`, set `JARVIS_STT=whisper` and run `python main.py --prepare`. Silent turns do not trigger a second recognizer. Lite dictation also uses this local selection. TinyASR transcribes speech only. The wake word, command router, optional chat model and installed voices are separate.
+
+### Automatic offline voice and Hey Jarvis on Windows
+
+1. Start the regular desktop once, then quit from its widget. Run **Setup-Voice.cmd** online. It prepares TinyASR and [openWakeWord](https://github.com/dscripka/openWakeWord) 0.6 with the Hey Jarvis ONNX model. The bundled upstream pretrained wake models are for noncommercial use under CC BY-NC-SA 4.0.
+2. Run **Check-WakeWord.cmd** with JARVIS closed. Say “Hey Jarvis” twice, pausing between attempts. The local check uses the selected microphone for up to 20 seconds. It prints model scores, never stores recordings and runs no commands.
+3. Launch **Start-JARVIS.cmd**. In F8, enable the wake word if off. When the assistant is sleeping, say “Hey Jarvis”, pause, then speak. The saved wake setting is preserved.
+4. On a Gemini connection failure, the desktop starts a separate local microphone loop while Gemini retries. Say “Hey Jarvis”, then ask for the time, “18 plus 24”, “open Calculator”, “open Notepad”, “open Brave” or “open Chrome”. Other questions use a suitable installed local Ollama model when available. The offline loop does not run arbitrary tools. If wake detection is off or unavailable, include “Jarvis” in each command. Mute, input lock, push-to-talk and configured voice verification still apply.
+5. A successful reconnect releases local capture before Gemini starts listening again. Unfinished audio and replies are discarded. Repeat an interrupted command if needed. Invalid keys and intentional settings reconnects do not switch on fallback. Set `JARVIS_AUTO_OFFLINE=0` before launch to disable it.
+
+### Classic setup
 
 Try `python main.py --text` and type `18 plus 24`. It should print `42`. Type `quit` to exit. For a local voice session, create a separate environment.
 

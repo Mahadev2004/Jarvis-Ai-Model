@@ -41,6 +41,12 @@ jobs:
         run: |
           call Start-JARVIS.cmd setup
           exit /b %errorlevel%
+      - name: Prepare speech in the installed desktop environment
+        working-directory: JARVIS review
+        shell: cmd
+        run: |
+          call Setup-Voice.cmd
+          exit /b %errorlevel%
       - name: Verify dependency health, browser engines and Qt first run
         working-directory: JARVIS review
         shell: pwsh

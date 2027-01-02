@@ -30,6 +30,18 @@ def check():
         ui._app.processEvents()
         if win._ready or not win._overlay or not win._overlay.isVisible():
             raise RuntimeError("Expected a clean profile with the first-run setup visible")
+        if os.name=="nt" and os.getenv("GITHUB_ACTIONS")=="true":
+            import wake_bridge
+            assert main.WakeWordDetector is wake_bridge.Detector
+            assert main.wake_is_ready()
+            detector=main.WakeWordDetector(lambda:None)
+            assert detector.start()
+            detector.stop()
+            assert main.JarvisLive.__name__=="ResilientLive"
+            from stt.offline import OfflineSpeech
+            assert OfflineSpeech().load().name=="TinyASR"
+            stage.settings_popup.refresh()
+            assert stage.settings_popup.wake.text().startswith("Hey Jarvis")
         if not stage.phone:
             raise RuntimeError("Phone integration did not initialise")
         from unittest.mock import patch
