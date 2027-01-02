@@ -33,21 +33,29 @@ if __name__ == "__main__":
                 if ctypes.windll.user32.IsWindowVisible(hwnd):
                     raise RuntimeError("Unexpected visible console")
         if not widget and os.environ.pop("JARVIS_LAUNCH_CHECK", "") == "1":
-            try:
-                import subprocess
-                code = subprocess.call([sys.executable, "-X", "utf8", str(Path(__file__).with_name("health.py"))])
-                if code in (0, 10, 11):
-                    ready = code in (0, 10)
-                    warning = "F8 → System checks" if code else ""
-                else:
-                    import launch_checks
-                    ready, warning = launch_checks.run()
-                    warning = "dashboard unavailable " + warning
-            except Exception as exc:
-                print("Startup checks failed:", type(exc).__name__)
-                ready, warning = False, "startup checks"
-            if os.getenv("GITHUB_ACTIONS") == "true" and os.getenv("JARVIS_TEST_LAUNCH") == "1":
-                sys.exit(0 if ready else 1)
+            import update_check
+            build = update_check.pending()
+            if build is None:
+                print("Startup unchanged - using saved checks", flush=True)
+                if os.getenv("GITHUB_ACTIONS") == "true" and os.getenv("JARVIS_TEST_LAUNCH") == "1":
+                    sys.exit(0)
+            else:
+                try:
+                    import subprocess
+                    code = subprocess.call([sys.executable, "-X", "utf8", str(Path(__file__).with_name("health.py"))])
+                    if code in (0, 10, 11):
+                        ready = code in (0, 10)
+                        update_check.record(build)
+                        warning = "F8 → System checks" if code else ""
+                    else:
+                        import launch_checks
+                        ready, warning = launch_checks.run()
+                        warning = "dashboard unavailable " + warning
+                except Exception as exc:
+                    print("Startup checks failed:", type(exc).__name__)
+                    ready, warning = False, "startup checks"
+                if os.getenv("GITHUB_ACTIONS") == "true" and os.getenv("JARVIS_TEST_LAUNCH") == "1":
+                    sys.exit(0 if ready else 1)
     sys.path.insert(0, str(Path.cwd()))
     import main
     import local_speech

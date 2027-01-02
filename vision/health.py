@@ -98,6 +98,18 @@ def panel(parent=None, running=False):
             self.footer.setWordWrap(True)
             self.footer.setObjectName("hint")
             layout.addWidget(self.footer)
+            if not running:
+                retry = QPushButton("Run checks on next launch")
+                def schedule():
+                    import update_check
+                    try:
+                        update_check.request()
+                        retry.setText("Scheduled · quit from widget and relaunch")
+                        retry.setEnabled(False)
+                    except OSError:
+                        self.footer.setText("Cannot schedule checks. Check folder permissions.")
+                retry.clicked.connect(schedule)
+                layout.addWidget(retry)
             btn = QPushButton("Hide checks" if running else "Close")
             btn.clicked.connect(self.hide if running else self.close)
             layout.addWidget(btn,alignment=Qt.AlignmentFlag.AlignRight)
@@ -112,7 +124,7 @@ def panel(parent=None, running=False):
                 self.complete(stamp)
                 if not stamp:
                     self.heading.setText("No checks saved yet")
-                    self.subtitle.setText("Start a fresh desktop session to run checks.")
+                    self.subtitle.setText("Schedule checks below, quit from the widget and relaunch.")
 
         def update_row(self,key,status,detail):
             if key not in self.cells:
@@ -131,7 +143,7 @@ def panel(parent=None, running=False):
             issues = sum(s != "Ready" for s,_ in self.results.values())
             self.heading.setText("Review system checks" if issues else "All checks passed")
             self.subtitle.setText(f"{len(CHECKS)-issues} of {len(CHECKS)} ready   ·   {stamp}")
-            self.footer.setText("Last startup results. To repeat, quit from the widget and run Start-JARVIS.cmd. Check wake activation separately in F8.")
+            self.footer.setText("Last saved results. Automatic checks run after updates. Wake activation is separate in F8.")
     return HealthPanel()
 
 
@@ -163,6 +175,8 @@ def preflight():
     windows_icon.identify()
     app = QApplication([])
     app.setQuitOnLastWindowClosed(False)
+    import page_theme
+    page_theme.install()
     view = panel(running=True)
     windows_icon.decorate(view)
     worker = Worker()

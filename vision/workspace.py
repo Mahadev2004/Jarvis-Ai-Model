@@ -83,6 +83,8 @@ class Connection(QFrame):
 def build_window(base,start_widget=False):
     class JarvisWindow(base):
         def __init__(self,*args,**kwargs):
+            import page_theme
+            page_theme.install()
             self.compact=None
             self._widget_first=start_widget
             self._quitting=False

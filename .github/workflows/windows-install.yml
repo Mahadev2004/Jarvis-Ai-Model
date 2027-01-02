@@ -47,6 +47,7 @@ jobs:
           set "rc=%errorlevel%"
           type "%RUNNER_TEMP%\repeat.log"
           findstr /c:"Startup preparing" "%RUNNER_TEMP%\repeat.log" && exit /b 1
+          findstr /c:"Startup unchanged" "%RUNNER_TEMP%\repeat.log" || exit /b 1
           exit /b %rc%
       - name: Check windowed startup without a visible console
         working-directory: JARVIS review

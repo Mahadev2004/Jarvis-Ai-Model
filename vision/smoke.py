@@ -198,6 +198,19 @@ def check():
         assert stage.mode=="wave"
         stage.settings_popup.options["face"].click()
         stage.settings_popup.close()
+        with patch.object(win,"on_remote_clicked",return_value=("http://localhost","test-only")):
+            for action,field in [("customize","customize"),("audio_devices","audio"),
+                                 ("memory_panel","memory"),("providers","providers"),
+                                 ("plugin_settings","plugin_settings"),("plugin_manager","plugin_manager"),
+                                 ("remote","remote")]:
+                getattr(win,"_open_"+action)()
+                ui._app.processEvents()
+                page = getattr(win,"_"+field+"_overlay")
+                assert page and page.isVisible(), action
+                assert page.property("visionTint") == "Ocean", action
+                assert not page.grab().isNull()
+                print("Glass panel verified",action,flush=True)
+                page.hide()
         win.resize(1024,710)
         QTest.qWait(500)
         check_screen()
@@ -213,7 +226,7 @@ def check():
         reopened.show()
         QTest.qWait(350)
         assert reopened.isHidden() and reopened.compact.isVisible()
-        assert not reopened.compact.windowFlags() & Qt.WindowType.WindowStaysOnTopHint
+        assert reopened.compact.windowFlags() & Qt.WindowType.WindowStaysOnTopHint
         reopened.compact.restore(False)
         QTest.qWait(2200)
         assert reopened._overlay is None and reopened.stage.mode=="face"
@@ -251,8 +264,16 @@ def check():
         assert not projects.isVisible()
         compact = reopened.compact
         assert compact.isVisible() and reopened.isHidden()
-        assert not compact.windowFlags() & Qt.WindowType.WindowStaysOnTopHint
+        assert compact.windowFlags() & Qt.WindowType.WindowStaysOnTopHint
         assert compact.screen().availableGeometry().contains(compact.geometry())
+        if os.name == "nt":
+            import ctypes
+            assert ctypes.windll.user32.GetWindowLongW(int(compact.winId()), -20) & 8
+            reopened.stage.settings_popup.above.setChecked(False)
+            compact.present()
+            assert not compact.windowFlags() & Qt.WindowType.WindowStaysOnTopHint
+            reopened.stage.settings_popup.above.setChecked(True)
+            compact.present()
         compact.expand.click()
         QTest.qWait(200)
         assert reopened.isVisible() and reopened.isMaximized()

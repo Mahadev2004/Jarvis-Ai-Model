@@ -18,6 +18,7 @@ class SettingsSheet(QFrame):
           QFrame#jarvisSettings { background:transparent; border:none; border-radius:18px; }
           QLabel { background:transparent; color:#eeedff; font:600 21px "Segoe UI"; }
           QLabel#category { color:#c4c7e4; font:600 10px "Segoe UI"; letter-spacing:2px; }
+          QCheckBox { color:#e5e8ff; font:13px "Segoe UI"; padding:4px 0; }
           QPushButton { padding:6px 10px; background:transparent; color:#d1cfea;
                         border:none; border-radius:8px; text-align:left; font:14px "Segoe UI"; }
           QPushButton:hover, QPushButton:focus { background:#242639; color:#fff; }
@@ -83,6 +84,8 @@ class SettingsSheet(QFrame):
         self.slider.setAccessibleName("Glass transparency")
         self.slider.setRange(25,130)
         self.slider.setValue(255-stage.opacity)
+        import page_theme
+        self.slider.sliderReleased.connect(lambda: page_theme.install().refresh())
         self.slider.setStyleSheet("QSlider::groove:horizontal {height:4px;background:#555873;border-radius:2px} QSlider::sub-page:horizontal {background:#c6c0ff;border-radius:2px} QSlider::handle:horizontal {background:#fff;width:14px;margin:-5px 0;border-radius:7px}")
         self.slider.valueChanged.connect(self.transparency)
         line.addWidget(self.slider)
@@ -114,6 +117,10 @@ class SettingsSheet(QFrame):
                 except Exception:
                     stage.notice("Check Python and extract the full update, then retry")
             item("Repair shortcut", repair_shortcut)
+            self.above = QCheckBox("Keep widget above other apps")
+            self.above.setChecked(stage.settings.value("widgetAboveApps", True, type=bool))
+            self.above.toggled.connect(lambda on:stage.settings.setValue("widgetAboveApps",on))
+            layout.addWidget(self.above)
             self.login=QCheckBox("Start as widget at sign-in")
             self.login.setChecked(signin.enabled())
             def change(checked):
@@ -135,6 +142,8 @@ class SettingsSheet(QFrame):
     def apply_tint(self,name):
         self.stage.tint=name
         self.stage.settings.setValue("glassTint",name)
+        import page_theme
+        page_theme.install().refresh()
         self.stage.wall=None
         if self.stage.projects is not None:
             self.stage.projects.apply_theme(self.stage)

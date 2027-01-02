@@ -1,4 +1,4 @@
-"""A normal, unowned window so other applications can cover JARVIS."""
+"""Draggable background controller with a saved always-on-top preference."""
 import math
 import glass
 from PyQt6.QtCore import Qt, QTimer, QRectF, QPointF, QPoint, QSettings
@@ -117,13 +117,15 @@ class Compact(QWidget):
         self.setCursor(Qt.CursorShape.OpenHandCursor)
 
     def present(self):
+        self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint,
+                           self.prefs.value("widgetAboveApps", True, type=bool))
         screen = QApplication.screenAt(self.saved) if self.saved is not None else None
         if screen is None:
             self.saved = None
         self.place(screen or self.win.screen() or QApplication.primaryScreen())
         self.sync()
         self.showNormal()
-        self.raise_()  # Reveal once on collapse, without pinning above other apps.
+        self.raise_()
         self.timer.start(125)
 
     def hideEvent(self, event):
