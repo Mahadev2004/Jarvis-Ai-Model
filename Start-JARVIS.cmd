@@ -2,6 +2,7 @@
 setlocal
 pushd "%~dp0" || exit /b 1
 set "PYTHONUTF8=1"
+set "JARVIS_LAUNCH_CHECK=1"
 set "PYTHONPATH="
 set "PYTHONHOME="
 if defined VIRTUAL_ENV (

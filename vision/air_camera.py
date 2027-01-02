@@ -44,7 +44,7 @@ def prepare():
     import subprocess
     import venv
     marker = ENV/"ready"
-    if not marker.is_file() or not PYTHON.is_file():
+    if "--repair" in sys.argv or not marker.is_file() or not PYTHON.is_file():
         say("Installing camera tools for first use…")
         venv.EnvBuilder(with_pip=True).create(ENV)
         subprocess.run([str(PYTHON),"-I","-m","pip","install","--disable-pip-version-check",
@@ -240,6 +240,14 @@ if __name__=="__main__":
         if "--prepare" in sys.argv:
             prepare()
             say("INSTALLED")
+        elif "--probe" in sys.argv:
+            import cv2
+            cam, frame = open_camera(cv2, int(sys.argv[-1]))
+            try:
+                if not preview(cv2, frame, []):
+                    raise OSError("PreviewUnavailable")
+            finally:
+                cam.release()
         else:
             say("BOOT")
             if "--parent" in sys.argv and os.name=="nt":

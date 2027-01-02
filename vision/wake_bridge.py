@@ -34,14 +34,14 @@ def load():
     return Model(wakeword_models=['hey_jarvis'],inference_framework='onnx')
 
 
-def prepare(logger=print,notify=None):
+def prepare(logger=print,notify=None,repair=False):
     import urllib.request
     import tempfile
     try:
-        if not (LIB/'openwakeword').exists():
+        if repair or not (LIB/'openwakeword').exists():
             (notify or logger)('Installing local wake detection…')
             subprocess.run([sys.executable,'-m','pip','install','--disable-pip-version-check',
-                            '--target',str(LIB),'openwakeword==0.6.0'],check=True)
+                            '--upgrade','--target',str(LIB),'openwakeword==0.6.0'],check=True)
         folder=directory()
         folder.mkdir(exist_ok=True,parents=True)
         for name,size in FILES.items():
@@ -148,6 +148,6 @@ def install(main):
 
 
 if __name__=='__main__':
-    ok,message=prepare()
+    ok,message=prepare(repair="--repair" in sys.argv)
     print(message)
     sys.exit(0 if ok else 1)

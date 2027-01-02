@@ -12,8 +12,18 @@ if __name__ == "__main__":
             if getattr(sys,stream) is None:setattr(sys,stream,open(os.devnull,'w',encoding='utf8'))
         for key in ('OPENBLAS_NUM_THREADS','MKL_NUM_THREADS','VECLIB_MAXIMUM_THREADS','OMP_NUM_THREADS'):
             os.environ.setdefault(key,'1')
+    warning = ""
     if os.name=='nt':
         instance,restore_marker=signin.single_instance(widget)
+        if not widget and os.environ.pop("JARVIS_LAUNCH_CHECK", "") == "1":
+            try:
+                import launch_checks
+                ready, warning = launch_checks.run()
+            except Exception as exc:
+                print("Startup checks failed:", type(exc).__name__)
+                ready, warning = False, "startup checks"
+            if os.getenv("GITHUB_ACTIONS") == "true" and os.getenv("JARVIS_TEST_LAUNCH") == "1":
+                sys.exit(0 if ready else 1)
     sys.path.insert(0, str(Path.cwd()))
     import main
     import local_speech
@@ -51,6 +61,8 @@ if __name__ == "__main__":
                 if not widget:
                     from PyQt6.QtCore import QTimer
                     QTimer.singleShot(0,lambda:signin.register(self.vision))
+                    if warning:
+                        QTimer.singleShot(2500, lambda: self.vision.notice("Check " + warning))
             import tool_center
             tool_center.install(main,self.vision)
             try:

@@ -35,18 +35,19 @@ jobs:
         run: |
           "LOCALAPPDATA=$env:RUNNER_TEMP\Test Profile" >> $env:GITHUB_ENV
           "PLAYWRIGHT_BROWSERS_PATH=$env:RUNNER_TEMP\Test Browsers" >> $env:GITHUB_ENV
-      - name: First install through the Windows launcher
+      - name: Install and recheck with the normal Windows launcher
         working-directory: JARVIS review
         shell: cmd
+        env:
+          JARVIS_TEST_LAUNCH: "1"
         run: |
-          call Start-JARVIS.cmd setup
-          exit /b %errorlevel%
-      - name: Prepare voice and gestures in the installed desktop environment
-        working-directory: JARVIS review
-        shell: cmd
-        run: |
-          call Setup-JARVIS-Update.cmd
-          exit /b %errorlevel%
+          call Start-JARVIS.cmd
+          if errorlevel 1 exit /b 1
+          call Start-JARVIS.cmd > "%RUNNER_TEMP%\repeat.log" 2>&1
+          set "rc=%errorlevel%"
+          type "%RUNNER_TEMP%\repeat.log"
+          findstr /c:"Startup preparing" "%RUNNER_TEMP%\repeat.log" && exit /b 1
+          exit /b %rc%
       - name: Verify dependency health, browser engines and Qt first run
         working-directory: JARVIS review
         shell: pwsh

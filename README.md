@@ -23,7 +23,9 @@ Live keeps its Python packages separate. You can leave MARK installed. No Git, m
 
 ## Automatic hand controls on Windows
 
-For a combined update, quit from the widget and run **Setup-JARVIS-Update.cmd** once online. This prepares the offline voice and wake models plus the gesture runtime and verified hand model. It does not open the camera. With the desktop still closed, try **Camera-Check.cmd**. The frame count should increase. Point one index finger at the ceiling, pause, then raise your middle finger alongside it and swipe left. Look for **Hand seen**, **Cursor** and **Back**. This runs in practice mode. Close the check before launching JARVIS.
+Quit JARVIS from the widget, merge the update into your existing folder, then double-click **Start-JARVIS.cmd** online. The launcher installs missing voice and gesture dependencies. Each fresh manual launch tests the hand model, briefly checks for changing camera frames and a microphone stream, and runs a silent, synthesized “Hey Jarvis” through the local detector. No camera or microphone samples are saved. The sign-in widget and restoring a running window skip these checks. Device warnings do not block startup. Check Windows privacy permissions, the shutter and other apps if a device is busy. The launcher retries missing components on the next full launch.
+
+Optional practice mode with JARVIS fully closed uses **Camera-Check.cmd**. Look for a rising frame count and **Hand seen**.
 
 The main camera button turns green after the model has completed inference and the desktop has decoded a matching preview frame. If a live connection fails, JARVIS tries the same camera once before moving to the next available driver or device. A second click stops the worker and clears the preview.
 
@@ -117,7 +119,7 @@ These ship alongside the MARK desktop tools. The names link the user-facing feat
 
 ## Classic offline
 
-On Windows run **Setup-TinyASR.cmd** once while connected, then **Start-Offline.cmd** whenever you want offline voice. Close and reopen JARVIS after setup. If you install Live later, rerun setup to enable its local speech provider. There is no separate server. Existing Gemini Live sessions keep their selected provider. For automatic recovery during Gemini outages, use the combined voice setup below.
+Windows desktop setup includes TinyASR. For a standalone offline session, use **Start-Offline.cmd** after the first online launch.
 
 [TinyASR](https://github.com/dkaraush/tinyasr/tree/82df8aaa266baacd80f54f80459028dd24e55b31) (Apache 2.0) provides English and Hindi speech recognition, with TinyLID selecting one language per turn. Mixed-language speech can be less reliable. The setup caches approximately 69 MiB of compressed assets including Silero VAD, the WebAssembly decoder and the upstream license under JarvisAbhay/tinyasr in local app data. The installer verifies each file against a pinned Git blob. Recognition uses in-memory 16 kHz mono audio with no network access. The Windows setup adds a separate Wasmtime runtime for the desktop local speech provider.
 
@@ -125,8 +127,8 @@ Set `JARVIS_STT=auto` (default) for TinyASR first and cached faster-whisper on e
 
 ### Automatic offline voice and Hey Jarvis on Windows
 
-1. Start the regular desktop once, then quit from its widget. Run **Setup-Voice.cmd** online. It prepares TinyASR and [openWakeWord](https://github.com/dscripka/openWakeWord) 0.6 with the Hey Jarvis ONNX model. The bundled upstream pretrained wake models are for noncommercial use under CC BY-NC-SA 4.0.
-2. Run **Check-WakeWord.cmd** with JARVIS closed. Say “Hey Jarvis” twice, pausing between attempts. The local check uses the selected microphone for up to 20 seconds. It prints model scores, never stores recordings and runs no commands.
+1. **Start-JARVIS.cmd** prepares TinyASR and [openWakeWord](https://github.com/dscripka/openWakeWord) 0.6 with the Hey Jarvis ONNX model. The bundled upstream pretrained wake models are for noncommercial use under CC BY-NC-SA 4.0.
+2. For an optional test with your own voice, run **Check-WakeWord.cmd** with JARVIS closed. Say “Hey Jarvis” twice, pausing between attempts. The local check uses the selected microphone for up to 20 seconds. It prints model scores, never stores recordings and runs no commands.
 3. Launch **Start-JARVIS.cmd**. In F8, enable the wake word if off. When the assistant is sleeping, say “Hey Jarvis”, pause, then speak. The saved wake setting is preserved.
 4. On a Gemini connection failure, the desktop starts a separate local microphone loop while Gemini retries. Say “Hey Jarvis”, then ask for the time, “18 plus 24”, “open Calculator”, “open Notepad”, “open Brave” or “open Chrome”. Other questions use a suitable installed local Ollama model when available. The offline loop does not run arbitrary tools. If wake detection is off or unavailable, include “Jarvis” in each command. Mute, input lock, push-to-talk and configured voice verification still apply.
 5. A successful reconnect releases local capture before Gemini starts listening again. Unfinished audio and replies are discarded. Repeat an interrupted command if needed. Invalid keys and intentional settings reconnects do not switch on fallback. Set `JARVIS_AUTO_OFFLINE=0` before launch to disable it.
