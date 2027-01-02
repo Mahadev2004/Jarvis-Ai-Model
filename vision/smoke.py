@@ -50,6 +50,7 @@ def check():
             stage.settings_popup.diagnostics.click()
             ui._app.processEvents()
             assert stage.health_panel.isVisible()
+            assert stage.health_panel.update_status.text().startswith("GitHub")
             assert stage.health_panel.results["Hey Jarvis"][0] == "Ready"
             assert stage.health_panel.results["hand tracking"][0] == "Ready"
             assert stage.health_panel.bar.value() == len(stage.health_panel.cells)

@@ -106,6 +106,22 @@ class SettingsSheet(QFrame):
             import signin
             category("WINDOWS")
             from health import show_saved
+            import github_update
+            auto = QCheckBox("Update from GitHub at startup")
+            paused = github_update.HOME / "paused"
+            auto.setChecked(not paused.exists())
+            def change_updates(enabled):
+                try:
+                    if enabled:
+                        paused.unlink(missing_ok=True)
+                    else:
+                        github_update.atomic(paused,b"paused")
+                    stage.notice("Updates enabled for next launch" if enabled else "Automatic updates paused")
+                except OSError:
+                    auto.setChecked(not paused.exists())
+                    stage.notice("Could not change updates. Check folder permissions.")
+            auto.clicked.connect(change_updates)
+            layout.addWidget(auto)
             self.diagnostics = item("System checks", lambda: show_saved(stage))
             def repair_shortcut():
                 import windows_icon

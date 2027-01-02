@@ -18,6 +18,21 @@ if __name__ == "__main__":
     shortcut_notice = ""
     if os.name=='nt':
         instance,restore_marker=signin.single_instance(widget)
+        if not os.environ.pop("JARVIS_RELOADED",""):
+            import subprocess
+            launch = [sys.executable, "-X", "utf8"]
+            args = ["--widget"] if widget else []
+            updater = Path(__file__).with_name("github_update.py")
+            if updater.is_file():
+                result = subprocess.call(launch + [str(updater)] + args)
+                if result == 20:
+                    instance.unlock()
+                    env = dict(os.environ, JARVIS_RELOADED="1", JARVIS_UPDATED="1")
+                    sys.exit(subprocess.call(launch + [str(Path(__file__).resolve())] + args,env=env))
+                if result:
+                    import ctypes
+                    ctypes.windll.user32.MessageBoxW(None, "JARVIS update recovery needs attention. Close other apps and relaunch. Backups are under %LOCALAPPDATA%\\JarvisAbhay\\updates.", "JARVIS", 0x10)
+                    sys.exit(1)
         if not widget:
             try:
                 if windows_icon.install():
@@ -93,6 +108,8 @@ if __name__ == "__main__":
                 if not widget:
                     from PyQt6.QtCore import QTimer
                     QTimer.singleShot(0,lambda:signin.register(self.vision))
+                    if os.getenv("JARVIS_UPDATED"):
+                        QTimer.singleShot(4500, lambda: self.vision.notice("GitHub update installed · see F8 → System checks"))
                     if shortcut_notice:
                         QTimer.singleShot(1200, lambda: self.vision.notice(shortcut_notice))
                     if warning:

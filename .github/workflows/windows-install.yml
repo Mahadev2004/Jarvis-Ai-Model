@@ -2,13 +2,6 @@ name: Windows installation
 on:
   push:
     branches: [windows-install-check, main, integration/assistant-workspace, "jarvis/upgrade-*"]
-    paths:
-      - '*.cmd'
-      - '**/*.py'
-      - 'test_*.py'
-      - 'vision/**'
-      - 'online/**'
-      - '.github/workflows/windows-install.yml'
   workflow_dispatch:
 
 permissions:
@@ -35,6 +28,21 @@ jobs:
         run: |
           "LOCALAPPDATA=$env:RUNNER_TEMP\Test Profile" >> $env:GITHUB_ENV
           "PLAYWRIGHT_BROWSERS_PATH=$env:RUNNER_TEMP\Test Browsers" >> $env:GITHUB_ENV
+      - name: Verify public GitHub updater download and Windows gate
+        working-directory: JARVIS review
+        shell: pwsh
+        run: |
+          @'
+          import os
+          from vision import github_update as g
+          files = g.snapshot(os.environ["GITHUB_SHA"])
+          print("Verified GitHub archive",len(files))
+          assert "config.py" not in files and "vision/run.py" in files
+          assert g.api("git/refs/heads/main")["object"]["sha"]
+          g.gate("2fc18f9ef5e7b58f0357b19685cd71b2599be6e3", "5b164eb523700f68e8d27e5bb57e6586a9faa79c")
+          print("Verified public Windows workflow gate")
+          '@ | python -
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Install and recheck with the normal Windows launcher
         working-directory: JARVIS review
         shell: cmd

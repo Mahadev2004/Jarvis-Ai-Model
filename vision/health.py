@@ -99,6 +99,12 @@ def panel(parent=None, running=False):
             self.footer.setObjectName("hint")
             layout.addWidget(self.footer)
             if not running:
+                import github_update
+                self.update_status = QLabel("GitHub · "+github_update.status())
+                self.update_status.setTextFormat(Qt.TextFormat.PlainText)
+                self.update_status.setWordWrap(True)
+                self.update_status.setObjectName("hint")
+                layout.addWidget(self.update_status)
                 retry = QPushButton("Run checks on next launch")
                 def schedule():
                     import update_check
