@@ -111,6 +111,15 @@ def check():
         from PyQt6.QtCore import Qt
         with patch.object(stage.phone,"locked",return_value=False),patch.object(stage.phone,"credential","testing"):
             panel=stage.sharing
+            assert panel.duration.count()==4 and panel.duration.currentIndex()==0
+            panel.finish_vpn("login","Sign in to Tailscale")
+            panel.tick()
+            assert "Sign in to Tailscale" in panel.status.text()
+            panel.duration.setCurrentIndex(1)
+            from PyQt6.QtWidgets import QMessageBox
+            with patch.object(QMessageBox,"question",return_value=QMessageBox.StandardButton.No):
+                panel.boxes["webcam"].setChecked(True)
+            assert not panel.boxes["webcam"].isChecked() and panel.cam is None
             panel.boxes["camera"].setChecked(True)
             image=QImage(90,70,QImage.Format.Format_RGB32)
             image.fill(Qt.GlobalColor.cyan)

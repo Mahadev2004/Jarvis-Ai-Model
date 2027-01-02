@@ -190,3 +190,23 @@ class ExchangeTests(unittest.TestCase):
         self.assertEqual(self.post("listen",{},self.auth).json()["data"],"YWI=")
         ex.stop()
         self.assertEqual(self.post("listen",{},self.auth).status_code,403)
+
+    def test_webcam_time_options_are_local_only(self):
+        from unittest.mock import patch
+        ex=paired(self)
+        with patch("vision.link_exchange.time.monotonic",return_value=100) as clock:
+            ex.grant("webcam",seconds=28800)
+            ex.grant("mic")
+            clock.return_value=701
+            self.assertTrue(ex.active("webcam"))
+            self.assertFalse(ex.active("mic"))
+            ex.dispatch("webcam_request",{"seconds":99999})
+            self.assertEqual(ex.grants["webcam"],28900)
+            clock.return_value=28900
+            self.assertFalse(ex.active("webcam"))
+        for key in ("control","mic","desktop"):
+            with self.assertRaises(ValueError):ex.grant(key,seconds=3600)
+        with self.assertRaises(ValueError):ex.grant("webcam",seconds=86400)
+        ex.grant("webcam",seconds=14400)
+        self.link.forget()
+        self.assertFalse(ex.active("webcam"))

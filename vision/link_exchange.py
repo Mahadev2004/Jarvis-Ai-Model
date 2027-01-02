@@ -72,9 +72,11 @@ class Exchange:
         self.done={}
         self.status="Ready"
 
-    def grant(self,feature,enable=True):
+    def grant(self,feature,enable=True,*,seconds=600):
+        if seconds!=600 and (feature!="webcam" or seconds not in (3600,14400,28800)):
+            raise ValueError("Invalid sharing duration")
         with self.link.lock:
-            self.grants[feature]=time.monotonic()+600 if enable else 0
+            self.grants[feature]=time.monotonic()+seconds if enable else 0
             if not enable:
                 self.frames.pop(feature,None)
                 if feature=="listen":self.samples=queue.Queue(5)

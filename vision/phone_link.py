@@ -26,6 +26,7 @@ def digest(value):
 class Link:
     def __init__(self,folder,locked,notify):
         self.file=Path(folder)/"jarvis-companion.sha256"
+        self.vpn_pair=None
         self.session_locked=False
         self.locked=lambda:self.session_locked or locked()
         self.notify=notify
@@ -253,6 +254,17 @@ def install(main,notify):
             url,key,auto,manual,error=result
             cert=folder/"certs/jarvis.crt"
             if not cert.exists():return None
+            with link.lock:
+                preferred,link.vpn_pair=link.vpn_pair,None
+            if preferred and preferred[1]>time.monotonic():
+                if __package__:
+                    from .link_vpn import pair_url
+                else:
+                    from link_vpn import pair_url
+                try:auto=pair_url(auto,preferred[0])
+                except ValueError:
+                    notify("VPN QR unavailable. Check Tailscale and try again.")
+                    return None
             return url,key,auto+link.issue(key,cert),manual,error
     main.JarvisLive=Live
     discover=main.discover_actions

@@ -9,7 +9,7 @@ Android 9 or newer with 64-bit ARM or x86 is required. Back up phone-only notes 
 1. Start the updated JARVIS Live on your laptop. In F8 choose **Pair phone**. Both devices should be on a trusted private Wi-Fi network.
 2. Open **Scan laptop QR** in the Android app. Scan once and confirm the address. The QR contains a short-lived secret. Keep it private.
 3. Use **Devices → Connection test** to verify the paired laptop. **Devices → Specs & optimization** shows the active profile. No API key is needed on the phone to use the paired assistant.
-4. Open **F8 → Link controls** on the laptop. Enable only the features you want. Sharing switches expire separately after ten minutes. Closing the panel ends active sharing and clears offered files. The separate Windows unlock alert preference persists until disabled or unpaired.
+4. Open **F8 → Link controls** on the laptop. Enable only the features you want. Sharing switches expire separately after ten minutes by default. The laptop webcam also offers 1, 4 and 8 hour sessions. Closing the panel ends active sharing and clears offered files. The separate Windows unlock alert preference persists until disabled or unpaired.
 
 ## Keep Microsoft Phone Link for clipboard and screenshots
 
@@ -40,7 +40,11 @@ Each file can be up to 1 GB. Allow free space for a temporary copy. Pause and re
 
 ## Away from home
 
-Pair at home first. Connect both devices to a private VPN such as your own Tailscale network, then enter the laptop's private IPv4 address under **Devices → Remote address / VPN**. Tap Verify. Switch the phone to mobile data and repeat Connection test before leaving. Keep JARVIS running and the laptop awake. Allow TCP 8001 only between trusted devices. Optional LAN rediscovery uses UDP 45871. Do not expose these ports on the public internet.
+On Windows open **F8 → Link controls → Set up Tailscale**. JARVIS checks the standard Tailscale installation, offers a WinGet installation if missing and displays your private VPN address when connected. If the installer needs approval, complete the Windows prompts. Sign in from the Tailscale tray icon. Install [Tailscale on Android](https://tailscale.com/docs/install/android), approve the VPN prompt and use the same private network.
+
+Choose **Check Tailscale**. Choose Yes to open a VPN pairing QR and scan it using JARVIS Link. Scanning replaces the previous pairing and resets phone Link preferences. To keep an existing pairing, choose No and save the displayed address once under **Devices → Remote address / VPN → Verify**. A saved fallback also helps after the app switches back to LAN. If the check fails, reconnect Tailscale and verify network policy before retrying. Switch the phone to mobile data and repeat Connection test before leaving. Keep JARVIS running and the laptop awake. Allow TCP 8001 only between trusted devices. Optional LAN rediscovery uses UDP 45871. Do not expose these ports on the public internet.
+
+To start a longer visible session, turn off Remote input, select the duration in Link controls, check **Share webcam** and approve locally. Reopen **Vision & mic → View laptop webcam** from the paired phone during that window without additional prompts. The camera remains on throughout the session. Inform everyone in view. The countdown is visible on the laptop. Uncheck Share webcam to stop early. Closing the app, unpairing or locking ends access. Do not leave an unattended computer unlocked for remote viewing. Use unlock alerts for security monitoring.
 
 The laptop camera has no hidden mode. The laptop must grant access, and the preview is visible. The camera stops on expiry or when the controls close. Windows session lock events revoke sharing when the session monitor is available. Unlock alerts report the most recent pending unlock time when the phone polls. They cannot identify a person or prove who used a session that was already unlocked. No photo is taken. Notifications can be delayed by Android background restrictions or network loss.
 

@@ -2,11 +2,12 @@
 import base64
 import os
 import queue
+import threading
 import time
-from PyQt6.QtCore import Qt, QTimer, QBuffer, QIODevice
+from PyQt6.QtCore import pyqtSignal, Qt, QTimer, QBuffer, QIODevice
 from PyQt6.QtGui import QImage, QPixmap, QCursor, QImageReader
 from PyQt6.QtWidgets import (QApplication, QDialog, QPushButton, QCheckBox, QGridLayout,
-                             QFileDialog, QLabel, QVBoxLayout)
+                             QFileDialog, QLabel, QVBoxLayout, QComboBox, QMessageBox)
 from link_exchange import MEDIA
 from phone_shortcuts import launch
 
@@ -46,6 +47,7 @@ def control(kind,data):
 
 
 class Panel(QDialog):
+    vpn_result=pyqtSignal(str,str)
     def __init__(self,stage):
         super().__init__(stage)
         self.stage=stage
@@ -58,7 +60,7 @@ class Panel(QDialog):
         layout=QVBoxLayout(self)
         self.live=QLabel()
         layout.addWidget(self.live)
-        layout.addWidget(QLabel("Only enable what you need. Each switch expires after 10 minutes.\nRemote input can control your unlocked laptop. Close to stop sharing."))
+        layout.addWidget(QLabel("Only enable what you need. Only the webcam can exceed 10 minutes.\nRemote input can control your unlocked laptop. Close to stop sharing."))
         grid=QGridLayout()
         layout.addLayout(grid)
         self.boxes={}
@@ -69,6 +71,17 @@ class Panel(QDialog):
             box=self.boxes[k]=QCheckBox(label)
             grid.addWidget(box,i//3,i%3)
             box.toggled.connect(lambda enabled,key=k:self.toggle(key,enabled))
+        self.duration=QComboBox()
+        self.duration.addItems(["Webcam · 10 minutes","Webcam · 1 hour","Webcam · 4 hours","Webcam · 8 hours"])
+        self.duration.setStyleSheet("color:white;background:#253453;padding:5px")
+        grid.addWidget(self.duration,3,2)
+        self.vpn=QPushButton("Set up Tailscale")
+        self.vpn.setAutoDefault(False)
+        self.vpn.setVisible(os.name=="nt")
+        self.vpn.clicked.connect(self.start_vpn)
+        self.vpn_result.connect(self.finish_vpn)
+        self.vpn_state="check"
+        layout.addWidget(self.vpn)
         self.watch=QCheckBox("Notify paired phone on Windows unlock · until disabled or unpaired")
         self.watch.setVisible(os.name=="nt")
         self.watch.clicked.connect(lambda on:self.perform(lambda:self.ex.link.watch_unlocks(on)))
@@ -101,12 +114,71 @@ class Panel(QDialog):
             if isinstance(result,str):self.ex.status=result
         except Exception as err:self.ex.status="Action unavailable · "+type(err).__name__
 
+    def start_vpn(self):
+        if self.vpn_state=="manual":
+            os.startfile("https://tailscale.com/download/windows")
+            self.vpn_state="check"
+            self.vpn.setText("Check Tailscale")
+            return
+        install=self.vpn_state=="missing"
+        if install and QMessageBox.question(self,"Install Tailscale?",
+            "Use Windows Package Manager to install Tailscale? Approve the Windows installer and sign in yourself.",
+            QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.No,QMessageBox.StandardButton.No)!=QMessageBox.StandardButton.Yes:return
+        self.vpn.setEnabled(False)
+        self.vpn.setText("Installing Tailscale…" if install else "Checking Tailscale…")
+        def work():
+            try:
+                from link_vpn import setup
+                state,value=setup(install)
+            except Exception:
+                state,value="manual","Could not check Tailscale. Check its service or use the official installer."
+            self.vpn_result.emit(state,value)
+        threading.Thread(target=work,daemon=True).start()
+
+    def finish_vpn(self,state,value):
+        self.vpn_state=state
+        self.vpn.setEnabled(True)
+        self.vpn.setText({"missing":"Install Tailscale","manual":"Open official Tailscale download"}.get(state,"Check Tailscale"))
+        if state!="ready":
+            self.ex.status=value
+            return
+        self.ex.status="Tailscale · "+value+" · On Android use Devices → Remote address / VPN → Verify"
+        if not self.isVisible() or self.ex.link.locked():return
+        choice=QMessageBox.question(self,"Tailscale connected",
+            "Laptop VPN address "+value+"\nConnect Android to the same Tailscale network. Open a VPN pairing QR now? "
+            "Scanning it replaces the existing pairing and resets Link preferences. Choose No to keep pairing and enter the address in Devices → Remote address / VPN.",
+            QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.No,QMessageBox.StandardButton.No)
+        if choice==QMessageBox.StandardButton.Yes:
+            self.close()
+            self.ex.link.vpn_pair=(value,time.monotonic()+60)
+            self.stage.win._open_remote()
+
     def toggle(self,key,on):
         if on and (not self.ex.link.credential or self.ex.link.locked()):
             self.boxes[key].setChecked(False)
             self.ex.status="Pair and unlock first"
             return
-        self.ex.grant(key,on)
+        if on and ((key=="webcam" and self.duration.currentIndex() and self.ex.active("control")) or
+                   (key=="control" and self.duration.currentIndex() and self.ex.active("webcam"))):
+            self.boxes[key].setChecked(False)
+            self.ex.status="Turn off Remote input before long webcam sessions"
+            return
+        seconds=600
+        if key=="webcam":
+            if on:
+                seconds=(600,3600,14400,28800)[self.duration.currentIndex()]
+                if seconds>600:
+                    credential=self.ex.link.credential
+                    choice=QMessageBox.question(self,"Start visible webcam sharing?",
+                        f"Stream your laptop webcam to the paired phone for up to {seconds//3600} hours? "
+                        "The camera will stay on. Inform anyone in view. Closing this panel or locking Windows ends sharing.",
+                        QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.No,QMessageBox.StandardButton.No)
+                    if (choice!=QMessageBox.StandardButton.Yes or not self.isVisible() or
+                        self.ex.link.locked() or self.ex.link.credential!=credential or not self.boxes[key].isChecked()):
+                        self.boxes[key].setChecked(False)
+                        return
+            self.duration.setEnabled(not on)
+        self.ex.grant(key,on,seconds=seconds)
         try:
             if key=="webcam":
                 if on:
@@ -222,6 +294,9 @@ class Panel(QDialog):
             if b.isChecked() and not ex.active(k):b.setChecked(False)
         active=[k for k,b in self.boxes.items() if b.isChecked()]
         self.live.setText("Sharing · "+", ".join(active) if active else "JARVIS Link · devices")
+        if "webcam" in active:
+            left=max(0,int(ex.grants.get("webcam",0)-now))
+            self.live.setText(f"● Webcam sharing · {left//3600}:{left//60%60:02}:{left%60:02} left   "+", ".join(k for k in active if k!="webcam"))
         self.status.setText(f"{len(ex.outgoing)} offered   /   {ex.status}"+("   ·   Text received" if ex.received else ""))
         if ex.active("desktop") and now-self.last_sent>.16:
             self.last_sent=now
