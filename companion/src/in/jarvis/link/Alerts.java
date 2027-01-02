@@ -38,6 +38,9 @@ public class Alerts extends NotificationListenerService{
         Intent intent=null;
         String label;
         switch(a){
+            case "share":case "media":case "camera":case "screen":case "mic":
+                label="Review "+a+" request";
+                intent=new Intent(c,Home.class).setAction("in.jarvis.link."+(a.equals("media")||a.equals("share")?a:"vision"));break;
             case "find":
                 Peer.ui.post(()->{
                     try{

@@ -1,0 +1,5 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal" android:background="#e6121834" android:gravity="center">
+<TextView android:id="@+id/voice" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:text="Voice" android:textColor="#8af9ea" android:gravity="center"/>
+<TextView android:id="@+id/share" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:text="Share" android:textColor="#ffffff" android:gravity="center"/>
+<TextView android:id="@+id/vision" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:text="Vision" android:textColor="#bec3ff" android:gravity="center"/>
+</LinearLayout>

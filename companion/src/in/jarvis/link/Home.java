@@ -15,7 +15,9 @@ import java.util.*;
 public class Home extends Activity {
     Automation automation;
     final PhoneAI ai=new PhoneAI(this);
-    TextView status,history;
+    TextView status,history,result;
+    Share share;
+    Controls controls;
     Button pair,options,send;
     EditText entry;
     ScrollView scroll;
@@ -24,7 +26,7 @@ public class Home extends Activity {
         TextView v=new TextView(this);v.setText(s);v.setTextColor(color);v.setTextSize(size);v.setPadding(0,dp(8),0,dp(8));return v;
     }
     GradientDrawable surface(int color){
-        GradientDrawable g=new GradientDrawable();g.setCornerRadius(dp(22));g.setColor(color);return g;
+        GradientDrawable g=new GradientDrawable();g.setCornerRadius(dp(22));g.setColor(color);g.setStroke(dp(1),0x407ee9ff);return g;
     }
     Button button(String title,View.OnClickListener action){
         Button b=new Button(this);b.setAllCaps(false);b.setText(title);b.setTextSize(14);b.setMinWidth(0);
@@ -49,7 +51,7 @@ public class Home extends Activity {
         super.onCreate(state);
         automation=new Automation(this);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackgroundColor(0xff070a16);
+        LinearLayout root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff153449,0xff070a16,0xff201a3f}));
         root.setOnApplyWindowInsetsListener((v,in)->{
             int bottom=in.getSystemWindowInsetBottom();
             if(Build.VERSION.SDK_INT>=30)bottom=in.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.ime()).bottom;
@@ -62,17 +64,26 @@ public class Home extends Activity {
         pair=button("",v->scan());
         top.addView(pair);top.addView(new Space(this),new LinearLayout.LayoutParams(0,1,1));
         options=button("Phone settings",v->settings());top.addView(options);
+        result=label("Adaptive preview  ·  "+Device.width(this)+" px",13,0xffa3d5ed);
+        result.setMaxLines(2);root.addView(result);
+        share=new Share(this,result);controls=new Controls(this);
+        HorizontalScrollView bar=new HorizontalScrollView(this);
+        LinearLayout shortcuts=new LinearLayout(this);bar.addView(shortcuts);root.addView(bar);
+        shortcuts.addView(button("Devices",v->controls.open()));
+        shortcuts.addView(button("Share",v->share.menu()));
+        shortcuts.addView(button("Vision & mic",v->controls.vision()));
+        shortcuts.addView(button("Remote",v->controls.media()));
         scroll=new ScrollView(this);
         history=label("Open Pair phone on your laptop and scan its QR here. Both devices must be on the same private network.\n\nCommands go to the running desktop assistant. Review dictated text before sending.",16,0xffc9d4eb);
         history.setLineSpacing(dp(3),1);scroll.addView(history);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         entry=new EditText(this);entry.setBackground(surface(0xff11182b));entry.setHint("Ask your laptop…");entry.setMaxLines(4);entry.setTextSize(17);entry.setPadding(dp(16),dp(14),dp(16),dp(14));root.addView(entry);
         LinearLayout bottom=row(root);
-        bottom.addView(button("Dictate",v->{
+        Button dictate=button("Dictate",v->{
             try{startActivityForResult(new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE,true),2);}
             catch(Exception e){line("Voice","No Android speech recogniser available.");}
-        }));
+        });bottom.addView(dictate);
         bottom.addView(button("Lab",v->startActivity(new Intent(this,Lab.class))));
         bottom.addView(new Space(this),new LinearLayout.LayoutParams(0,1,1));
         send=button("Send to laptop",v->command());send.setBackground(surface(0xff5443b0));bottom.addView(send);
@@ -87,6 +98,15 @@ public class Home extends Activity {
         tools.addView(button("Projects",v->project()));
         tools.addView(button("Pilot",v->pilot()));
         refresh();Peer.start(this);
+        if(state==null)root.post(()->{
+            share.receiveIntent();
+            String action=getIntent().getAction();
+            if("in.jarvis.link.voice".equals(action))dictate.performClick();
+            if("in.jarvis.link.share".equals(action))share.menu();
+            if("in.jarvis.link.vision".equals(action))controls.vision();
+            if("in.jarvis.link.media".equals(action))controls.media();
+            Updates.check(this,false);
+        });
     }
     String pendingTorch;
     void torch(String cmd)throws Exception{
@@ -252,6 +272,7 @@ public class Home extends Activity {
     public void onDestroy(){ai.clear();super.onDestroy();}
     public void onPause(){automation.stop(false);if(ai.camera!=null)ai.camera.close();Peer.home=null;super.onPause();}
     void scan(){
+        if(share.busy){share.status("Pause transfers before pairing.");return;}share.last=null;
         if(checkSelfPermission(Manifest.permission.CAMERA)!=PackageManager.PERMISSION_GRANTED)
             requestPermissions(new String[]{Manifest.permission.CAMERA},1);
         else startActivityForResult(new Intent(this,Scan.class),1);
@@ -267,6 +288,8 @@ public class Home extends Activity {
     protected void onActivityResult(int request,int code,Intent data){
         super.onActivityResult(request,code,data);
         if(code!=RESULT_OK||data==null)return;
+        if(request>=31&&request<=33){share.result(request,data);return;}
+        if(request==36){controls.ocr(data.getData());return;}
         if(request==7){ClipData clips=data.getClipData(); if(clips==null)ai.confirm(data.getData(),null);else if(clips.getItemCount()==2)ai.confirm(clips.getItemAt(0).getUri(),clips.getItemAt(1).getUri());else line("Phone","Select one or two photos.");return;}
         if(request==2||request==12){
             ArrayList<String> words=data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
@@ -290,6 +313,11 @@ public class Home extends Activity {
     }
     void command(){
         String text=entry.getText().toString().trim();
+        switch(text.toLowerCase(Locale.ROOT).replaceFirst("^jarvis[, ]+","")){
+            case "share files":case "send files":share.menu();return;
+            case "use phone camera":case "share screen":case "use phone mic":controls.vision();return;
+            case "media controls":controls.media();return;
+        }
         if(text.isEmpty()||text.length()>1200){line("Link","Enter 1–1200 characters.");return;}
         send.setEnabled(false);
         Peer.io.execute(()->{
@@ -312,6 +340,7 @@ public class Home extends Activity {
         ScrollView container=new ScrollView(this);container.addView(list);
         new AlertDialog.Builder(this).setTitle("Phone settings").setView(container).setPositiveButton("Done",null)
           .setNegativeButton("Unpair",(d,i)->Peer.io.execute(()->{
+              if(share.busy){share.status("Pause transfers before unpairing.");return;}share.last=null;
               boolean revoked=true;
               try{Peer.call(this,"forget",new JSONObject());}catch(Exception e){revoked=false;}
               Peer.prefs(this).edit().clear().commit();

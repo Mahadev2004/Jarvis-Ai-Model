@@ -29,3 +29,32 @@ jobs:
           name: JARVIS-Link-review
           path: companion/JARVIS-Link.apk
           if-no-files-found: error
+  smoke:
+    needs: companion
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: JARVIS-Link-review
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          disable-animations: true
+          script: |
+            adb install JARVIS-Link.apk
+            adb shell am start -W -n in.jarvis.link/.Home
+            sleep 6
+            adb logcat -d -s AndroidRuntime:E
+            adb shell uiautomator dump /sdcard/home.xml
+            adb shell cat /sdcard/home.xml | grep -q 'Devices'
+            adb shell am start -W -n in.jarvis.link/.Home -a in.jarvis.link.share
+            sleep 2
+            adb shell uiautomator dump /sdcard/share.xml
+            adb shell cat /sdcard/share.xml | grep -qi 'folder'
