@@ -89,6 +89,8 @@ def build_window(base,start_widget=False):
             self.stage=None
             super().__init__(*args,**kwargs)
             self.setWindowTitle("JARVIS")
+            from windows_icon import decorate
+            decorate(self)
             for timer in (self._metric_tmr,self._clock_tmr,self._apps_tmr):
                 timer.stop()
             # Keep the engine's existing signal targets alive but remove its entire

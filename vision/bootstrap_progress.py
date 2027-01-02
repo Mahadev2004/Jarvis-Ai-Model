@@ -13,7 +13,13 @@ def install(setup):
     try:
         import tkinter as tk
         from tkinter import ttk
+        from vision import windows_icon
+        windows_icon.identify()
         window = tk.Tk()
+        try:
+            window.iconbitmap(str(windows_icon.ICON))
+        except tk.TclError:
+            pass
     except Exception:
         # Some minimal Python distributions omit Tcl/Tk.
         return setup()

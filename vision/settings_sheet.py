@@ -104,6 +104,16 @@ class SettingsSheet(QFrame):
             category("WINDOWS")
             from health import show_saved
             self.diagnostics = item("System checks", lambda: show_saved(stage))
+            def repair_shortcut():
+                import windows_icon
+                try:
+                    windows_icon.install()
+                    stage.notice("JARVIS shortcut verified in the Start menu")
+                except FileExistsError:
+                    stage.notice("A different shortcut already uses the name JARVIS")
+                except Exception:
+                    stage.notice("Check Python and extract the full update, then retry")
+            item("Repair shortcut", repair_shortcut)
             self.login=QCheckBox("Start as widget at sign-in")
             self.login.setChecked(signin.enabled())
             def change(checked):

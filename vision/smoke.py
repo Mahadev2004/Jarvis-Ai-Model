@@ -32,6 +32,10 @@ def check():
         if win._ready or not win._overlay or not win._overlay.isVisible():
             raise RuntimeError("Expected a clean profile with the first-run setup visible")
         if os.name=="nt" and os.getenv("GITHUB_ACTIONS")=="true":
+            import windows_icon
+            assert windows_icon.install() is None
+            assert not win.windowIcon().pixmap(32,32).isNull()
+            print("JARVIS icon and shortcut identity verified")
             import wake_bridge
             assert main.WakeWordDetector is wake_bridge.Detector
             assert main.wake_is_ready()

@@ -159,9 +159,12 @@ def preflight():
             except Exception as exc:
                 print("Startup checks failed", type(exc).__name__)
 
+    import windows_icon
+    windows_icon.identify()
     app = QApplication([])
     app.setQuitOnLastWindowClosed(False)
     view = panel(running=True)
+    windows_icon.decorate(view)
     worker = Worker()
     worker.changed.connect(view.update_row)
     view.update_row("desktop", "Ready", CHECKS["desktop"][1])

@@ -5,6 +5,8 @@ import os
 
 if __name__ == "__main__":
     import signin
+    import windows_icon
+    windows_icon.identify()
     widget='--widget' in sys.argv
     if widget:
         sys.argv.remove('--widget')
@@ -13,8 +15,23 @@ if __name__ == "__main__":
         for key in ('OPENBLAS_NUM_THREADS','MKL_NUM_THREADS','VECLIB_MAXIMUM_THREADS','OMP_NUM_THREADS'):
             os.environ.setdefault(key,'1')
     warning = ""
+    shortcut_notice = ""
     if os.name=='nt':
         instance,restore_marker=signin.single_instance(widget)
+        if not widget:
+            try:
+                if windows_icon.install():
+                    shortcut_notice = "JARVIS shortcut ready in the Start menu"
+            except Exception as error:
+                if os.getenv("GITHUB_ACTIONS") == "true":
+                    raise
+                shortcut_notice = "Shortcut unavailable. Try F8 → Repair shortcut."
+                print("Shortcut:", type(error).__name__)
+            if os.getenv("GITHUB_ACTIONS") == "true" and os.getenv("JARVIS_WINDOWED"):
+                import ctypes
+                hwnd = ctypes.windll.kernel32.GetConsoleWindow()
+                if ctypes.windll.user32.IsWindowVisible(hwnd):
+                    raise RuntimeError("Unexpected visible console")
         if not widget and os.environ.pop("JARVIS_LAUNCH_CHECK", "") == "1":
             try:
                 import subprocess
@@ -68,6 +85,8 @@ if __name__ == "__main__":
                 if not widget:
                     from PyQt6.QtCore import QTimer
                     QTimer.singleShot(0,lambda:signin.register(self.vision))
+                    if shortcut_notice:
+                        QTimer.singleShot(1200, lambda: self.vision.notice(shortcut_notice))
                     if warning:
                         QTimer.singleShot(2500, lambda: self.vision.notice("Check " + warning))
             import tool_center

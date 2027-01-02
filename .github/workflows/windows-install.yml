@@ -48,6 +48,16 @@ jobs:
           type "%RUNNER_TEMP%\repeat.log"
           findstr /c:"Startup preparing" "%RUNNER_TEMP%\repeat.log" && exit /b 1
           exit /b %rc%
+      - name: Check windowed startup without a visible console
+        working-directory: JARVIS review
+        shell: pwsh
+        env:
+          JARVIS_TEST_LAUNCH: "1"
+        run: |
+          $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut("$env:RUNNER_TEMP\Test shortcuts\JARVIS.lnk")
+          if ($shortcut.TargetPath -notlike '*\pythonw.exe') { throw 'Missing windowed target' }
+          $app = Start-Process -FilePath $shortcut.TargetPath -ArgumentList $shortcut.Arguments -WorkingDirectory $shortcut.WorkingDirectory -Wait -PassThru
+          if ($app.ExitCode) { throw "Windowed launcher exited $($app.ExitCode)" }
       - name: Verify dependency health, browser engines and Qt first run
         working-directory: JARVIS review
         shell: pwsh
