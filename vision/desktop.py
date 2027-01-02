@@ -382,6 +382,9 @@ class Stage(QWidget):
                 self.air.stop()
                 return
             spoken=command.removeprefix("jarvis, ").removeprefix("jarvis ")
+            if spoken in ("learn my voice","test my voice","forget my voice","open voice id","open voice settings"):
+                if self.ready_personal():self.voice_identity()
+                return
             if spoken in ("start hand mouse","turn on hand mouse","practise hand mouse","practice hand mouse",
                           "start hand gestures","turn on hand gestures","practice hand gestures","practise hand gestures",
                           "start automatic gestures","start auto gestures"):

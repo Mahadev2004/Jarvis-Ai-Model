@@ -231,7 +231,7 @@ function exportRun(){
   };
   const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'});
   const url=URL.createObjectURL(blob);
-  const a=document.createElement('a');a.href=url;a.download=`mark-lab-${currentLab}-${new Date().toISOString().slice(0,10)}.json`;
+  const a=document.createElement('a');a.href=url;a.download=`jarvis-lab-${currentLab}-${new Date().toISOString().slice(0,10)}.json`;
   document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
   showToast('Experiment data exported as JSON');
 }
@@ -284,7 +284,7 @@ async function listSaved(){
       const run=runs.find(x=>x.id===Number(button.dataset.restore));if(run)restoreRun(run);
     }));
     list.querySelectorAll('[data-delete]').forEach(button=>button.addEventListener('click',async()=>{
-      if(!window.confirm('Delete this saved run? This cannot be undone.'))return;
+      if(!await visionDialog('Delete this saved run? This cannot be undone.'))return;
       const res=await fetch(`/api/runs/${button.dataset.delete}`,{method:'DELETE'});
       if(res.ok){showToast('Saved run deleted');listSaved();}else showToast('Delete failed');
     }));
@@ -303,7 +303,7 @@ function closeDrawer(){
 }
 function postChatMessage(speaker,message){
   const div=document.createElement('div');div.className='chat-message '+(speaker==='you'?'from-you':'from-mark');
-  const label=document.createElement('span');label.className='chat-speaker';label.textContent=speaker==='you'?'YOU':'MARK LAB CONTROLLER';
+  const label=document.createElement('span');label.className='chat-speaker';label.textContent=speaker==='you'?'YOU':'JARVIS LAB CONTROLLER';
   const p=document.createElement('p');p.textContent=message;
   div.append(label,p);$('#chatStream').append(div);
   $('#chatStream').scrollTop=$('#chatStream').scrollHeight;
@@ -377,9 +377,9 @@ async function pollExternalCommands(){
         const applied=await applyIntent(event.intent);
         details=applied.details;extra=applied.extra;
         if(!$('#markDrawer').classList.contains('hidden'))
-          postChatMessage('mark',`External MARK request: ${event.command}. ${event.intent.message}${extra}`);
-        showToast(`MARK bridge: ${event.intent.message}${extra}`);
-      }catch(err){ok=false;error=err.message;showToast(`MARK bridge error: ${error}`);}
+          postChatMessage('mark',`External JARVIS request: ${event.command}. ${event.intent.message}${extra}`);
+        showToast(`JARVIS bridge: ${event.intent.message}${extra}`);
+      }catch(err){ok=false;error=err.message;showToast(`JARVIS bridge error: ${error}`);}
       try{
         await fetch('/api/mark/ack',{method:'POST',headers:{'Content-Type':'application/json'},
           body:JSON.stringify({event_id:event.id,client_id:clientId,ok,state:liveSnapshot(),details,error})});
@@ -488,3 +488,18 @@ function animationLoop(timestamp){
 setLab('physics');setPlaying(true);checkServer();setInterval(pollExternalCommands,650);setInterval(()=>reportLiveState().catch(()=>{}),1000);requestAnimationFrame(animationLoop);
 
 import './atlas.js';
+
+function visionDialog(message){
+  return new Promise(resolve=>{
+    const box=document.createElement('dialog'),copy=document.createElement('div'),buttons=document.createElement('div');
+    copy.textContent=message;buttons.className='jarvis-choice';
+    const choices=[['Cancel','no'],['Delete','yes']];
+    for(const [label,value] of choices){
+      const b=document.createElement('button');b.type='button';b.textContent=label;
+      b.onclick=()=>box.close(value);buttons.append(b);
+    }
+    box.append(copy,buttons);document.body.append(box);
+    box.addEventListener('close',()=>{box.remove();resolve(box.returnValue==='yes')},{once:true});
+    box.showModal();
+  });
+}

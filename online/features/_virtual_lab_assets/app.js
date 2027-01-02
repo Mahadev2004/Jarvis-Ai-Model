@@ -99,7 +99,7 @@ async function flush() {
     connection(true);syncUI();
   } catch {
     pending={};connection(false);
-    toast('The local server is unavailable. Reopen the lab from Mark to reconnect.',true);
+    toast('The local server is unavailable. Reopen the lab from JARVIS to reconnect.',true);
   } finally {
     sending=false;
     if(Object.keys(pending).length) queueFlush(50);
@@ -477,7 +477,7 @@ $('export-scene').addEventListener('click',()=>{
   if(!state)return;
   const record={format:'mark-spatial-lab-scene-v1',exported_at:new Date().toISOString(),state:clone(state),observation:{elapsed_model_years:state.scene==='orbit'?simYears:null,animation_phase:phase},note:'Data-only scene record; not experimental evidence. Camera frames and hand landmarks are not included.'};
   const url=URL.createObjectURL(new Blob([JSON.stringify(record,null,2)+'\n'],{type:'application/json'}));
-  const a=document.createElement('a');a.href=url;a.download='mark-lab-'+state.scene+'-'+Date.now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);toast('Scene parameters exported as JSON.');
+  const a=document.createElement('a');a.href=url;a.download='jarvis-lab-'+state.scene+'-'+Date.now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);toast('Scene parameters exported as JSON.');
 });
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&(media||cameraStarting||worker))stopCamera('Camera paused while this tab is hidden.');});
 window.addEventListener('pagehide',()=>{stopCamera();stopped=true;clearTimeout(flushTimer);renderer?.dispose();});

@@ -21,6 +21,8 @@ class Center(QDialog):
     finished_job=pyqtSignal(str)
     progress=pyqtSignal(str)
     question=pyqtSignal(object)
+    mark=pyqtSignal(int,int)
+    relay_update=pyqtSignal(str)
 
     def __init__(self,stage):
         super().__init__(stage)
@@ -82,8 +84,13 @@ class Center(QDialog):
         self.goal=QPlainTextEdit()
         self.goal.setPlaceholderText('What should Pilot accomplish on the primary screen?')
         self.vision=QLineEdit()
-        self.vision.setPlaceholderText('Local vision model name, e.g. gemma3:4b. Leave blank to use Gemini.')
-        pilot.addWidget(QLabel('Up to 12 decisions · 3 minutes · every click and typed action requires confirmation'))
+        self.vision.setPlaceholderText('Enter auto for local vision, a model name, or leave blank for Gemini.')
+        from pilot_cursor import Cursor
+        self.cursor_overlay=Cursor()
+        self.mark.connect(self.cursor_overlay.mark)
+        self.continuous=QCheckBox("Continuous · up to 120 decisions / 30 minutes · review clicks and typing")
+        pilot.addWidget(self.continuous)
+        pilot.addWidget(QLabel("Default 12 decisions / 3 minutes · Esc to stop. Local vision keeps frames on this PC."))
         pilot.addWidget(self.goal)
         pilot.addWidget(self.vision)
         row(pilot,btn('Start Pilot',self.pilot),btn('Stop Pilot',self.cancel))
@@ -110,6 +117,19 @@ class Center(QDialog):
         devices.addStretch()
         import tool_center
         tool_center.setup(self,page,row,btn)
+        import ultron_tools as extra
+        extras=page("Activity")
+        self.relay_stop=threading.Event()
+        self.relay_thread=None
+        self.relay_label=QLabel("Telegram off · no message content is logged to disk")
+        self.relay_label.setWordWrap(True)
+        self.relay_label.setTextFormat(Qt.TextFormat.PlainText)
+        self.relay_update.connect(self.relay_label.setText)
+        extras.addWidget(self.relay_label)
+        row(extras,btn("Inbox",lambda:self.telegram(False)),btn("Local replies",lambda:self.telegram(True)),btn("Stop relay",self.stop_relay))
+        row(extras,btn("App usage",lambda:self.begin(extra.usage)),btn("Agent history",lambda:self.output.setPlainText(extra.report(self.jobs,self.name()))))
+        row(extras,btn("Gmail draft",lambda:self.draft("Email")),btn("Calendar draft",lambda:self.draft("Calendar")))
+        extras.addWidget(QLabel("Drafts use the text from Tasks. Review in your browser before sending or saving."))
         self.output=QPlainTextEdit()
         self.output.setReadOnly(True)
         self.output.setPlaceholderText('Responses and checkpoints appear here.')
@@ -289,6 +309,7 @@ class Center(QDialog):
         def work():
             engine,model,stats=personal.route(row['body'],requested)
             label=engine+' '+model
+            if engine in ("OmniRoute","NVIDIA"):label+=" · may send to a paid external provider"
             if engine=='Paired computer':
                 if not self.peer.remote:return 'Pair a computer under Devices first.'
                 label+=' '+self.peer.remote[0]
@@ -296,11 +317,43 @@ class Center(QDialog):
             return self.jobs.run(row['id'],engine,model,self.peer)
         self.begin(work)
 
+    def draft(self,kind):
+        import ultron_tools,webbrowser
+        body=self.editor.toPlainText().strip()
+        if not body or len(body)>1500:raise ValueError("Enter 1–1500 characters under Tasks.")
+        title,ok=QInputDialog.getText(self,kind,"Title")
+        if ok and self.approve("Open this draft in Google? The text will be in browser history.",title+"\n"+body):
+            if not webbrowser.open(ultron_tools.draft(kind,title[:150],body)):raise ValueError("Check your browser.")
+
+    def stop_relay(self):
+        self.relay_stop.set()
+        self.relay_label.setText("Stopping · waiting for any current request")
+
+    def telegram(self,automatic):
+        import ultron_tools
+        if self.relay_thread and self.relay_thread.is_alive():raise ValueError("Stop the current relay and wait for it to finish.")
+        detail="Read text and short voice notes from your configured Telegram private owner chat while JARVIS runs, including while this window is hidden. This consumes pending bot updates."
+        if automatic:detail+=" Send automatic text replies to that private chat using local Ollama. No desktop tools."
+        if not self.approve("Start Telegram relay?",detail):return
+        self.relay_stop.clear()
+        self.relay_label.setText("Polling Telegram · "+("local replies" if automatic else "inbox only"))
+        def run():
+            ultron_tools.relay(self.relay_stop,self.relay_update.emit,automatic)
+            if self.relay_stop.is_set():self.relay_update.emit("Relay stopped")
+        self.relay_thread=threading.Thread(target=run,daemon=True)
+        self.relay_thread.start()
+
     def pilot(self):
         goal=self.goal.toPlainText().strip()
         model=self.vision.text().strip()
         if self.busy or not goal:raise ValueError('Enter a goal and wait for other jobs to finish.')
-        target='local Ollama '+model if model else 'Google Gemini'
+        continuous=self.continuous.isChecked()
+        if model.lower()=="auto":
+            models=personal.ollama_models()
+            personal.inspect_models(models)
+            model=personal.select_model([m for m in models if "vision" in personal.CAPABILITIES.get((m["name"],m.get("digest")),())],personal.resources())
+            if not model:raise ValueError("No available local vision model. Choose one explicitly.")
+        target='local Ollama '+model if model else 'Google Gemini' 
         if not self.approve('Allow repeated primary-screen captures for '+target+'?',
             'Switch to the target app within 3 seconds. Keep sensitive material off screen. Scrolling and pointer moves are automatic. Review clicks and typing. Hold Escape on Windows, move to a corner or say Stop Pilot.\n'+goal):return
         key=self.jobs.add(self.name(),goal,'Pilot',model)
@@ -314,11 +367,14 @@ class Center(QDialog):
             return self.ask('Approve this action? Refocus the target immediately after Yes.',str(action)+'\n'+reason,image)
         def checkpoint(action):
             if self.stop.is_set() or not self.stage.personal_allowed:raise ValueError('Stopped')
+            import ultron_tools
+            ultron_tools.trace(self.jobs,key,action)
+            self.progress.emit("Pilot · "+action)
             if not self.jobs.q("UPDATE personal_jobs SET result=?,updated=? WHERE id=? AND state='Running'",
                                ('Last attempted step · '+action,int(time.time()),key)):raise ValueError('Cancelled')
         def work():
             try:
-                result=personal_pilot.loop(goal,model,self.stop,confirm,checkpoint)
+                result=personal_pilot.loop(goal,model,self.stop,confirm,checkpoint,seconds=1800 if continuous else 180,continuous=continuous,point=self.mark.emit)
                 self.jobs.finish(key,result)
                 return result
             except Exception as exc:

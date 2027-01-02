@@ -81,9 +81,12 @@ if __name__ == "__main__":
         print("TinyASR integration unavailable:",exc)
     import speaker
     import voice_filter
+    os.environ.setdefault("JARVIS_LANGUAGE",speaker.preference("language","auto"))
     verify=speaker.required
     voice_filter.install(main,verify)
     import wake_bridge, live_fallback
+    import interruption
+    interruption.install(main)
     wake_bridge.install(main)
     live_fallback.install(main,verify)
     import ui

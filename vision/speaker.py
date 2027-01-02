@@ -223,3 +223,21 @@ def sample():
         value=score(data[:,0].copy())
     if value is None or not np.isfinite(value):raise ValueError('No usable match. Check enrollment and speak for four seconds.')
     return ('Matched' if value>=threshold() else 'Rejected')+f' · similarity {value:.3f} · minimum {threshold():.2f}'
+
+
+def preference(key,default):
+    try:return (DIR/key).read_text().strip()
+    except OSError:return default
+
+
+def save_option(key,value):
+    global metallic,barge
+    DIR.mkdir(parents=True,exist_ok=True)
+    (DIR/key).write_text(value)
+    if key=="barge":barge=value=="On"
+    if key=="tone":metallic=value=="Metallic"
+    if key=="language":os.environ["JARVIS_LANGUAGE"]=value
+
+
+metallic=preference("tone","Natural")=="Metallic"
+barge=preference("barge","On")=="On"

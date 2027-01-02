@@ -123,6 +123,7 @@ class Offline:
         self.host,self.main,self.verify=host,main,verify
         self.frames=queue.Queue(maxsize=30)
         self.stop=threading.Event()
+        self.playback=None
         self.busy=False
         self.generation=0
         self.task=None
@@ -136,6 +137,8 @@ class Offline:
 
     def capture(self, data, frames, timing, status):
         if self.busy:
+            if self.playback and self.valid() and not status and self.host._wake_enabled and self.host._wake_detector and (not self.host._ptt_enabled or self.host._ptt_held):
+                self.host._wake_detector.feed(data)
             return
         if status or not self.valid():
             self.awake_until=0
@@ -152,6 +155,7 @@ class Offline:
 
     async def close(self):
         self.stop.set()
+        if self.playback:self.playback.set()
         if self.host._wake_detector:self.host._wake_detector.reset()
         if self.task:
             self.task.cancel()
@@ -214,8 +218,11 @@ class Offline:
                         answer=await asyncio.to_thread(respond,text,self.valid)
                         if answer and self.valid():
                             self.notice('Offline · '+answer)
-                            await asyncio.to_thread(speak,answer,self.stop)
-                            await asyncio.sleep(.25)
+                            self.playback=threading.Event()
+                            try:
+                                await asyncio.to_thread(speak,answer,self.playback)
+                                if not self.playback.is_set():await asyncio.sleep(.25)
+                            finally:self.playback=None
                     except Exception as exc:
                         self.notice('Offline command failed · '+type(exc).__name__)
                     finally:
@@ -234,6 +241,7 @@ def install(main,verify=False):
             if not self._wake_enabled or not allowed(self,main):return
             if self._local_voice is not None:
                 if not self._local_voice.stop.is_set():
+                    if self._local_voice.playback:self._local_voice.playback.set()
                     self._local_voice.awake_until=time.monotonic()+7
                     self._local_voice.notice('Offline · Hey Jarvis detected')
                 return

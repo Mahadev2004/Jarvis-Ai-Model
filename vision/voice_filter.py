@@ -45,6 +45,16 @@ def matches(raw):
 
 def install(main,required=lambda:True):
     class VerifiedLive(main.JarvisLive):
+        async def _receive_audio(self):
+            queue=self.audio_in_queue
+            original=queue.put_nowait
+            effect=Resonance()
+            def enqueue(data):
+                original(effect.apply(data) if speaker.metallic and isinstance(data,(bytes,bytearray)) else data)
+            queue.put_nowait=enqueue
+            try:await super()._receive_audio()
+            finally:queue.put_nowait=original
+
         async def _send_realtime(self):
             sentence = Sentence()
             last_note = -100
@@ -92,3 +102,17 @@ def install(main,required=lambda:True):
                     await self.session.send_realtime_input(audio=main.types.Blob(
                         data=raw[offset:offset+4096],mime_type='audio/pcm;rate=16000'))
     main.JarvisLive = VerifiedLive
+
+
+class Resonance:
+    """Short comb delays for an optional metallic Live output. Never touches mic PCM."""
+    def __init__(self):
+        self.tail=np.zeros(379,dtype=np.float32)
+
+    def apply(self,data):
+        if not data or len(data)%2:return data
+        signal=np.frombuffer(data,dtype='<i2').astype('f')
+        buf=np.concatenate((self.tail,signal))
+        self.tail=buf[-379:].copy()
+        mixed=.78*signal+.24*buf[242:-137]-.16*buf[:-379]
+        return np.clip(mixed,-32768,32767).astype('<i2').tobytes()

@@ -38,6 +38,22 @@ footer{border-top:1px solid var(--edge);flex-wrap:wrap}
 a{color:inherit;text-decoration:none}a:hover{color:var(--mint)}
 #timer{color:var(--mint);font:22px monospace;margin:10px 0}
 @media(max-width:780px){main{display:block}section{padding:14px 12px 25px}canvas{width:210px}aside{padding:18px;border:0;border-top:1px solid var(--edge)}#log{flex-basis:200px}button{padding:10px}header small,footer{font-size:10px}p{font-size:14px}strong{font-size:15px}}
+/* JARVIS Vision · glass surfaces for dialogs, results and live panels */
+:root{color-scheme:dark;--j-light:#c6b2ff;--j-mid:#7856df;--j-deep:#090d21;--j-edge:rgba(181,179,255,.25);--j-glass:linear-gradient(135deg,rgba(49,43,86,.92),rgba(14,20,42,.94));--bg:var(--j-deep);--body:var(--j-deep);--sidebar:#12132a;--panel:#181b36;--stage:#0c1126;--surface:#171a35;--surface2:#202344;--surface3:#2a2c52;--stroke:var(--j-edge);--line:var(--j-edge);--border:var(--j-edge);--edge:var(--j-edge);--mint:var(--j-light);--accent:var(--j-light);--cyan:#a49bff;--text:#f3f1ff;--muted:#b3b9d7;--soft:#c7c9e4;--adim:#8364ec33}
+html body{font-family:"Segoe UI Variable","Segoe UI",system-ui,sans-serif;color:#f3f1ff;background:radial-gradient(ellipse at 8% 10%,#452d774f,transparent 55%),radial-gradient(ellipse at 90% 80%,#1c538b42,transparent 52%),#090d21;background-attachment:fixed}
+body :is(header,.topbar,.sidebar,.library,.inspector,.drawer,aside,.card,.panel,.modal,.settings,.result,.saved-entry,.chat-message,.console-drawer,.controls,.toast,.camera-panel,dialog,#atlasHelp,#atlasPanel,#file-card,.fc-dlcard){
+ background:var(--j-glass);border-color:var(--j-edge);color:#efeeff;box-shadow:0 14px 40px #03051044,inset 0 1px #ffffff12;backdrop-filter:blur(18px) saturate(135%)}
+body :is(dialog,.card,.panel,.saved-entry,.modal,.toast,.result,.camera-panel,.chat-message){border:1px solid var(--j-edge);border-radius:18px}
+body dialog{max-width:min(90vw,460px);padding:24px;line-height:1.6}
+body dialog::backdrop{background:#030719aa;backdrop-filter:blur(6px)}
+body :is(button,.btn,.lab-tab,select,input:not([type=range],[type=checkbox],[type=radio],[type=color]),textarea){font-family:inherit;border-radius:11px;border-color:var(--j-edge);background-color:#242849;color:#f1efff}
+body :is(button,.btn,.lab-tab):enabled:hover{background-color:#43386a;border-color:var(--j-light)}
+body :is(button.primary,.primary-btn,.btn-primary,.lab-tab.active){background:linear-gradient(120deg,#7152d5,#415dae);color:white}
+body :is(button,input,select,textarea,a):focus-visible{outline:2px solid var(--j-light);outline-offset:2px}
+body :is(input,progress){accent-color:var(--j-light)}
+body :is(.brand,.logo,.chat-speaker,.brand-mark,header b){color:var(--j-light)}
+body .jarvis-choice{display:flex;justify-content:flex-end;gap:10px;margin-top:18px}
+body .jarvis-choice button{padding:9px 16px;cursor:pointer}
 </style>
 <header><div class="row"><svg width="34" height="34" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="3"><path d="M4 15v6m7-13v20m7-26v32m7-24v16m7-11v6"/></svg><strong>JARVIS</strong></div><small id="mode">● Browser demo</small></header>
 <main>

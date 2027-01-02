@@ -4,7 +4,7 @@ import time
 import threading
 import speaker
 from PyQt6.QtCore import QTimer,pyqtSignal
-from PyQt6.QtWidgets import QDialog,QLabel,QVBoxLayout,QPushButton,QDoubleSpinBox,QMessageBox
+from PyQt6.QtWidgets import QComboBox,QDialog,QLabel,QVBoxLayout,QPushButton,QDoubleSpinBox,QMessageBox
 
 
 def onboard(stage):
@@ -57,11 +57,24 @@ class Identity(QDialog):
         self.note=QLabel("Prepare the model, then learn your voice. Test another voice before relying on the filter.")
         self.note.setWordWrap(True)
         layout.addWidget(self.note)
+        for key,title,items in [("barge","Interrupt Live by speaking · offline use Hey Jarvis",["On","Off"]),("tone","Live speaker effect",["Natural","Metallic"]),
+                                ("language","Offline recognition · next session",["auto","en","hi","pt","es","it"])]:
+            layout.addWidget(QLabel(title))
+            combo=QComboBox()
+            combo.addItems(items)
+            combo.setCurrentText(speaker.preference(key,items[0]))
+            combo.currentTextChanged.connect(lambda value,k=key:self.option(k,value))
+            layout.addWidget(combo)
         self.done_work.connect(self.finish)
         self.timer=QTimer(self)
         self.timer.timeout.connect(self.refresh)
         self.timer.start(500)
         self.refresh()
+
+    def option(self,key,value):
+        try:speaker.save_option(key,value)
+        except OSError:self.note.setText("Cannot save voice option. Check profile permissions.")
+        else:self.note.setText("Saved · "+value)
 
     def refresh(self):
         text="Off · anyone can speak"

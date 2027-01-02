@@ -11,7 +11,7 @@ from pathlib import Path
 import httpx
 
 BASE='http://127.0.0.1:11434'
-ROUTES=['Auto','Local only','Ollama','Claude Code','Gemini','Paired computer']
+ROUTES=['Auto','Local only','Ollama','Claude Code','Gemini','Paired computer','OmniRoute','NVIDIA']
 SESSION=uuid.uuid4().hex
 LOCK=threading.RLock()
 
@@ -115,6 +115,10 @@ def preferences():
 
 def route(task,requested):
     stats=resources()
+    if requested in ("OmniRoute","NVIDIA"):
+        if __package__:from . import ultron_tools
+        else:import ultron_tools
+        return requested,ultron_tools.model_for(requested),stats
     try:
         models=ollama_models()
         preferred=preferences().get('model') or os.getenv('JARVIS_OLLAMA_MODEL')
@@ -140,6 +144,10 @@ def local_answer(task,model,images=None):
 
 
 def answer(task,engine,model='',peer=None):
+    if engine in ("OmniRoute","NVIDIA"):
+        if __package__:from . import ultron_tools
+        else:import ultron_tools
+        return ultron_tools.generate(engine,model,task)
     if engine=='Ollama':
         if pressure(resources()):raise ValueError('Machine busy. Resume later.')
         return local_answer(task,model)

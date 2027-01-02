@@ -230,6 +230,13 @@ def install(main,notify):
         def _ssl_enabled():return True
 
         def _build_app(self):
+            css=Path(__file__).with_name("vision_web.css")
+            if css.is_file():
+                style='<style id="vision-glass">'+css.read_text(encoding="utf8")+'</style>'
+                for attr in ("_app_html","_login_html"):
+                    doc=getattr(self,attr,"")
+                    if doc and 'id="vision-glass"' not in doc:
+                        setattr(self,attr,doc.replace("</head>",style+"</head>",1))
             return link.attach(self,super()._build_app())
 
         async def serve(self):

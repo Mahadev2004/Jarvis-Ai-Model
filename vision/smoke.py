@@ -343,6 +343,17 @@ def check():
         reopened.stage.log("You: Jarvis, open personal.")
         center=reopened.stage.personal
         assert center.isVisible()
+        assert center.continuous.text().startswith("Continuous")
+        assert "OmniRoute" in [center.engine.itemText(i) for i in range(center.engine.count())]
+        import ultron_tools
+        assert "Task counts" in ultron_tools.report(center.jobs,center.name())
+        reopened.stage.voice_identity()
+        ui._app.processEvents()
+        identity=reopened.stage.identity_dialog
+        assert identity.isVisible() and identity.property("visionTint")=="Ocean"
+        assert identity.state.text() and not identity.grab().isNull()
+        identity.close()
+        print("Voice ID and continuous Pilot UI verified",flush=True)
         reopened.stage.local_tool({"action":"learn_n8n"})
         for _ in range(100):
             QTest.qWait(10)
